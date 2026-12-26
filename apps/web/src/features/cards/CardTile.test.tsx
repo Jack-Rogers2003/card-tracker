@@ -45,4 +45,10 @@ describe("CardTile", () => {
       "https://assets.tcgdex.net/en/base1/4/low.webp",
     );
   });
+
+  it("keeps the viewer button accessible name clean when a status badge is shown", () => {
+    render(<CardTile card={card} status="have" onStatusChange={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "View Charizard" })).toBeInTheDocument();
+    expect(screen.getByText("Owned")).toBeInTheDocument();
+  });
 });

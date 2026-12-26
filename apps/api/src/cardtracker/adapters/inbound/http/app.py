@@ -12,6 +12,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from cardtracker.adapters.inbound.http import schemas
+from cardtracker.adapters.inbound.http.observability import (
+    configure_logging,
+    install_request_logging,
+)
 from cardtracker.adapters.outbound.persistence.repositories import (
     SqlCardRepository,
     SqlCollectionRepository,
@@ -240,9 +244,11 @@ def set_status(
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
+    configure_logging()
     settings = settings or Settings()
     engine = engine or create_engine(settings.database_url, pool_pre_ping=True)
     app = FastAPI(title="Card Tracker API")
+    install_request_logging(app)
     app.state.settings = settings
     app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
     app.add_middleware(

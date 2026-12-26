@@ -20,7 +20,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "cd ../api && uv run alembic upgrade head && uv run uvicorn cardtracker.adapters.inbound.http.app:create_app --factory --host 127.0.0.1 --port 8000",
+        "cd ../api && uv run alembic upgrade head && uv run python scripts/seed_e2e.py && uv run uvicorn cardtracker.adapters.inbound.http.app:create_app --factory --host 127.0.0.1 --port 8000",
       url: "http://127.0.0.1:8000/health/ready",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
