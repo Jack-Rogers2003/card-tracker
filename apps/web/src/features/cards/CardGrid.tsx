@@ -19,22 +19,25 @@ export function CardGrid({ cards, statuses, onStatusChange, onOpen, onEndReached
   const [width, setWidth] = useState(0);
   const [offset, setOffset] = useState(0);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure offset when card count changes
   useLayoutEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const update = () => setWidth(el.clientWidth);
+    const update = () => {
+      setWidth(el.clientWidth);
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setOffset((prev) => (Math.abs(prev - top) < 1 ? prev : top));
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  // The list can move down the page as content above it changes, so re-measure every render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const top = (listRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY;
-    setOffset((prev) => (Math.abs(prev - top) < 1 ? prev : top));
-  });
+    if (el.parentElement) observer.observe(el.parentElement);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [cards.length]);
 
   const columns = Math.max(2, Math.floor(width / MIN_TILE_WIDTH));
   const cellWidth = width / columns;

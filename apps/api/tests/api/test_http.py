@@ -1,14 +1,27 @@
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine, insert
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from cardtracker.adapters.inbound.http.app import create_app
-from cardtracker.adapters.outbound.persistence.models import Base, CardRow
+from cardtracker.adapters.outbound.persistence.models import Base, CardRow, RefreshTokenRow
+from cardtracker.adapters.outbound.persistence.repositories import (
+    SqlCardRepository,
+    SqlRefreshSessionRepository,
+    SqlUserRepository,
+)
+from cardtracker.adapters.outbound.security import JwtTokenIssuer
+from cardtracker.application.auth import RefreshSessionService
 from cardtracker.config import Settings
+from cardtracker.domain.errors import EmailAlreadyRegisteredError
+from cardtracker.domain.models import Card, User
 
 
 @pytest.fixture
@@ -141,3 +154,122 @@ def test_collection_is_private_to_each_user(client: TestClient) -> None:
     assert client.get("/collection/progress", headers=bob_headers).json() == [
         {"language": "en", "set_id": "base1", "total": 1, "have": 0, "want": 0}
     ]
+
+
+def test_auth_normalizes_email_and_logout_checks_origin(client: TestClient) -> None:
+    origin = {"Origin": "http://localhost:5173"}
+    bad_origin = {"Origin": "https://evil.example"}
+
+    reg = client.post(
+        "/auth/register",
+        json={"email": "MixedCase@Example.COM", "password": "password123"},
+    )
+    assert reg.status_code == 201
+    assert reg.json()["email"] == "mixedcase@example.com"
+
+    assert client.post("/auth/refresh").status_code == 403
+    assert client.post("/auth/refresh", headers=bad_origin).status_code == 403
+    assert client.post("/auth/logout").status_code == 403
+    assert client.post("/auth/logout", headers=bad_origin).status_code == 403
+
+    logout = client.post("/auth/logout", headers=origin)
+    assert logout.status_code == 204
+    set_cookie = logout.headers["set-cookie"].lower()
+    assert "httponly" in set_cookie
+    assert "samesite=lax" in set_cookie
+    assert client.post("/auth/refresh", headers=origin).status_code == 401
+
+
+def test_production_settings_require_strong_jwt_secret() -> None:
+    with pytest.raises(ValidationError):
+        Settings(env="production")
+    with pytest.raises(ValidationError):
+        Settings(env="production", jwt_secret="too-short")
+    valid = Settings(env="production", jwt_secret="x" * 32)
+    assert len(valid.jwt_secret) == 32
+
+
+def test_jwt_includes_iat_and_jti_claims() -> None:
+    secret = "test-secret-key-that-is-at-least-32-bytes-long"
+    issuer = JwtTokenIssuer(secret, ttl_minutes=15)
+    t1 = issuer.issue("user-1")
+    t2 = issuer.issue("user-1")
+    c1 = jwt.decode(t1, secret, algorithms=["HS256"])
+    c2 = jwt.decode(t2, secret, algorithms=["HS256"])
+    assert "iat" in c1
+    assert "jti" in c1
+    assert c1["jti"] != c2["jti"]
+
+
+def test_expired_refresh_token_does_not_revoke_family() -> None:
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            users = SqlUserRepository(session)
+            users.add(User(id="u1", email="exp@example.com", password_hash="h"))
+            with pytest.raises(EmailAlreadyRegisteredError):
+                users.add(User(id="u2", email="exp@example.com", password_hash="h"))
+
+            repo = SqlRefreshSessionRepository(session)
+            now = datetime.now(UTC)
+            expired_hash = RefreshSessionService._hash("expired")
+            active_hash = RefreshSessionService._hash("active")
+            session.add(
+                RefreshTokenRow(
+                    token_hash=expired_hash,
+                    family_id="fam-1",
+                    user_id="u1",
+                    expires_at=now - timedelta(minutes=1),
+                )
+            )
+            session.add(
+                RefreshTokenRow(
+                    token_hash=active_hash,
+                    family_id="fam-1",
+                    user_id="u1",
+                    expires_at=now + timedelta(days=1),
+                )
+            )
+            session.commit()
+
+            assert repo.rotate(expired_hash, "new-1", now, now + timedelta(days=1)) is None
+            assert repo.rotate(active_hash, "new-2", now, now + timedelta(days=1)) == "u1"
+    finally:
+        engine.dispose()
+
+
+def test_upsert_many_updates_existing_cards() -> None:
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            repo = SqlCardRepository(session)
+            repo.upsert_many([])
+            repo.upsert_many(
+                [Card("en:base1-4", "base1-4", "en", "base1", "Charizard", "4", None, None)]
+            )
+            repo.upsert_many(
+                [
+                    Card(
+                        "en:base1-4",
+                        "base1-4",
+                        "en",
+                        "base1",
+                        "Charizard Holo",
+                        "4",
+                        "cards/en/base1-4.webp",
+                        "https://example.com/high.webp",
+                    )
+                ]
+            )
+            updated = repo.get("en:base1-4")
+            assert updated is not None
+            assert updated.name == "Charizard Holo"
+            assert updated.image_path == "cards/en/base1-4.webp"
+    finally:
+        engine.dispose()

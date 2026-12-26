@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import jwt
 from pwdlib import PasswordHash
@@ -21,7 +22,13 @@ class JwtTokenIssuer:
         self._ttl = timedelta(minutes=ttl_minutes)
 
     def issue(self, user_id: str) -> str:
-        payload = {"sub": user_id, "exp": datetime.now(UTC) + self._ttl}
+        now = datetime.now(UTC)
+        payload = {
+            "sub": user_id,
+            "iat": now,
+            "exp": now + self._ttl,
+            "jti": str(uuid4()),
+        }
         return jwt.encode(payload, self._secret, algorithm="HS256")
 
     def verify(self, token: str) -> str | None:

@@ -18,4 +18,9 @@ spec:
         - name: web
           image: card-tracker-web:dev
           imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
           ports: [{ containerPort: 80 }]
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 128Mi }

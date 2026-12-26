@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api, type CardStatus, type CollectionEntry } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
@@ -71,13 +71,19 @@ export function useCollection() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["collection"] }),
   });
 
-  const statuses: Record<string, CardStatus> = Object.fromEntries(
-    (entries.data ?? []).map((e) => [e.card_id, e.status]),
+  const statuses = useMemo<Record<string, CardStatus>>(
+    () => Object.fromEntries((entries.data ?? []).map((e) => [e.card_id, e.status])),
+    [entries.data],
   );
-  const counts = {
-    have: Object.values(statuses).filter((s) => s === "have").length,
-    want: Object.values(statuses).filter((s) => s === "want").length,
-  };
+  const counts = useMemo(() => {
+    let have = 0;
+    let want = 0;
+    for (const status of Object.values(statuses)) {
+      if (status === "have") have += 1;
+      else want += 1;
+    }
+    return { have, want };
+  }, [statuses]);
 
   const setStatus = (cardId: string, status: CardStatus | null) => {
     if (!isAuthenticated) {
