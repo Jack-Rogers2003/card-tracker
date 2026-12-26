@@ -1,6 +1,6 @@
 import { type SyntheticEvent, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ApiError } from "../api/client";
+import { ApiError, IS_DEMO } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
@@ -31,7 +31,9 @@ export function LoginPage() {
       setError(
         err instanceof ApiError && err.status === 401
           ? "Incorrect email or password."
-          : "Something went wrong. If the server was asleep, wait a few seconds and try again.",
+          : IS_DEMO
+            ? "Could not start the demo session. Please try again."
+            : "Something went wrong. If the server was asleep, wait a few seconds and try again.",
       );
     } finally {
       setLoading(false);
@@ -52,6 +54,11 @@ export function LoginPage() {
       }
     >
       <form onSubmit={(e) => void submit(e)} className="space-y-5">
+        {IS_DEMO && (
+          <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+            Demo mode: any email and password signs you in locally in this browser.
+          </p>
+        )}
         <FormError message={error} />
         <Field
           label="Email"

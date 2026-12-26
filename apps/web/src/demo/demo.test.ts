@@ -63,4 +63,25 @@ describe("demoApi", () => {
     const restored = await demoApi.listCollection();
     expect(restored.some((e) => e.card_id === target)).toBe(false);
   });
+
+  it("ignores stale or invalid collection entries loaded from localStorage", async () => {
+    window.localStorage.setItem(
+      "card-tracker:demo-state:v1",
+      JSON.stringify({
+        email: DEMO_EMAIL,
+        signedIn: true,
+        collection: {
+          "en:aether-dawn-01": "have",
+          "en:removed-card-99": "have",
+          "en:aether-dawn-02": "invalid",
+        },
+      }),
+    );
+
+    vi.resetModules();
+    const fresh = await import("./client");
+    expect(await fresh.demoApi.listCollection()).toEqual([
+      { card_id: "en:aether-dawn-01", status: "have" },
+    ]);
+  });
 });

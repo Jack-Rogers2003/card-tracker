@@ -1,6 +1,6 @@
 import { type SyntheticEvent, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { ApiError } from "../api/client";
+import { ApiError, IS_DEMO } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
@@ -53,7 +53,9 @@ export function RegisterPage() {
       setError(
         err instanceof ApiError && err.status === 409
           ? "An account with this email already exists. Try logging in instead."
-          : "We could not create your account. If the server was asleep, wait a few seconds and try again.",
+          : IS_DEMO
+            ? "Could not create your demo session. Please try again."
+            : "We could not create your account. If the server was asleep, wait a few seconds and try again.",
       );
     } finally {
       setLoading(false);
@@ -74,6 +76,12 @@ export function RegisterPage() {
       }
     >
       <form onSubmit={(e) => void submit(e)} className="space-y-5" noValidate>
+        {IS_DEMO && (
+          <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800">
+            Demo mode: use any valid email and 8+ character password. Everything stays in this
+            browser.
+          </p>
+        )}
         <FormError message={error} />
         <Field
           label="Email"
