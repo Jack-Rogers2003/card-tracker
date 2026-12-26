@@ -102,10 +102,16 @@ jobs:
         with: { dockerfile: infra/docker/api.Dockerfile, config: .hadolint.yaml }
       - uses: hadolint/hadolint-action@v3.5.0
         with: { dockerfile: infra/docker/web.Dockerfile, config: .hadolint.yaml }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/kubeconform
+          key: kubeconform-${{ hashFiles('infra/k8s/*.yaml') }}
+          restore-keys: kubeconform-
       - name: kubeconform
         run: |
+          mkdir -p ~/.cache/kubeconform
           curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
-          ./kubeconform -strict -summary -ignore-missing-schemas infra/k8s/*.yaml
+          ./kubeconform -strict -summary -ignore-missing-schemas -cache ~/.cache/kubeconform infra/k8s/*.yaml
       - run: npx -y markdownlint-cli2
 
   docker:
