@@ -122,12 +122,9 @@ def register(
     auth: Annotated[AuthService, Depends(get_auth)],
     sessions: Annotated[RefreshSessionService, Depends(get_refresh_sessions)],
 ):
-    access_token = auth.register(body.email, body.password)
-    user_id = _tokens(request).verify(access_token)
-    if user_id is None:
-        raise HTTPException(status_code=500, detail="Could not create session")
-    _set_refresh_cookie(response, request, sessions.create(user_id))
-    return schemas.TokenOut(access_token=access_token, email=body.email)
+    user, access_token = auth.register(body.email, body.password)
+    _set_refresh_cookie(response, request, sessions.create(user.id))
+    return schemas.TokenOut(access_token=access_token, email=user.email)
 
 
 @router.post("/auth/login")
@@ -138,12 +135,9 @@ def login(
     auth: Annotated[AuthService, Depends(get_auth)],
     sessions: Annotated[RefreshSessionService, Depends(get_refresh_sessions)],
 ):
-    access_token = auth.login(body.email, body.password)
-    user_id = _tokens(request).verify(access_token)
-    if user_id is None:
-        raise HTTPException(status_code=500, detail="Could not create session")
-    _set_refresh_cookie(response, request, sessions.create(user_id))
-    return schemas.TokenOut(access_token=access_token, email=body.email)
+    user, access_token = auth.login(body.email, body.password)
+    _set_refresh_cookie(response, request, sessions.create(user.id))
+    return schemas.TokenOut(access_token=access_token, email=user.email)
 
 
 def _check_browser_origin(request: Request) -> None:
@@ -182,7 +176,14 @@ def logout(
     token = request.cookies.get("refresh_token")
     if token:
         sessions.revoke(token)
-    response.delete_cookie("refresh_token", path="/auth")
+    settings: Settings = request.app.state.settings
+    response.delete_cookie(
+        "refresh_token",
+        path="/auth",
+        httponly=True,
+        secure=settings.refresh_cookie_secure,
+        samesite=settings.refresh_cookie_samesite,
+    )
 
 
 @router.get("/cards", response_model=list[schemas.CardOut])
@@ -247,8 +248,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
         allow_credentials=True,
     )
 

@@ -93,8 +93,12 @@ CARD = Card(
 
 def test_register_then_login() -> None:
     auth = AuthService(FakeUsers(), FakeHasher(), FakeTokens())
-    assert auth.register("A@x.io", "password1").startswith("t:")
-    assert auth.login("a@x.io", "password1").startswith("t:")
+    registered_user, register_token = auth.register("A@x.io", "password1")
+    assert registered_user.email == "a@x.io"
+    assert register_token.startswith("t:")
+    logged_in_user, login_token = auth.login("a@x.io", "password1")
+    assert logged_in_user.id == registered_user.id
+    assert login_token.startswith("t:")
     with pytest.raises(EmailAlreadyRegisteredError):
         auth.register("a@x.io", "password1")
     with pytest.raises(InvalidCredentialsError):

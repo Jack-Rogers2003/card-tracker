@@ -3,6 +3,9 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import case, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cardtracker.adapters.outbound.persistence.models import (
@@ -11,6 +14,7 @@ from cardtracker.adapters.outbound.persistence.models import (
     RefreshTokenRow,
     UserRow,
 )
+from cardtracker.domain.errors import EmailAlreadyRegisteredError
 from cardtracker.domain.models import Card, CardStatus, CollectionItem, SetProgress, User
 
 
@@ -49,19 +53,66 @@ class SqlCardRepository:
         return _to_card(row) if row else None
 
     def upsert_many(self, cards: Sequence[Card]) -> None:
-        for c in cards:
-            self._s.merge(
-                CardRow(
-                    id=c.id,
-                    external_id=c.external_id,
-                    language=c.language,
-                    set_id=c.set_id,
-                    name=c.name,
-                    number=c.number,
-                    image_path=c.image_path,
-                    image_hires_url=c.image_hires_url,
-                )
+        if not cards:
+            return
+        values = [
+            {
+                "id": c.id,
+                "external_id": c.external_id,
+                "language": c.language,
+                "set_id": c.set_id,
+                "name": c.name,
+                "number": c.number,
+                "image_path": c.image_path,
+                "image_hires_url": c.image_hires_url,
+            }
+            for c in cards
+        ]
+        dialect = self._s.get_bind().dialect.name
+        if dialect == "postgresql":
+            stmt = pg_insert(CardRow).values(values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[CardRow.id],
+                set_={
+                    "external_id": stmt.excluded.external_id,
+                    "language": stmt.excluded.language,
+                    "set_id": stmt.excluded.set_id,
+                    "name": stmt.excluded.name,
+                    "number": stmt.excluded.number,
+                    "image_path": stmt.excluded.image_path,
+                    "image_hires_url": stmt.excluded.image_hires_url,
+                },
             )
+            self._s.execute(stmt)
+        elif dialect == "sqlite":
+            stmt = sqlite_insert(CardRow).values(values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[CardRow.id],
+                set_={
+                    "external_id": stmt.excluded.external_id,
+                    "language": stmt.excluded.language,
+                    "set_id": stmt.excluded.set_id,
+                    "name": stmt.excluded.name,
+                    "number": stmt.excluded.number,
+                    "image_path": stmt.excluded.image_path,
+                    "image_hires_url": stmt.excluded.image_hires_url,
+                },
+            )
+            self._s.execute(stmt)
+        else:
+            for c in cards:
+                self._s.merge(
+                    CardRow(
+                        id=c.id,
+                        external_id=c.external_id,
+                        language=c.language,
+                        set_id=c.set_id,
+                        name=c.name,
+                        number=c.number,
+                        image_path=c.image_path,
+                        image_hires_url=c.image_hires_url,
+                    )
+                )
         self._s.commit()
 
 
@@ -132,7 +183,11 @@ class SqlUserRepository:
 
     def add(self, user: User) -> None:
         self._s.add(UserRow(id=user.id, email=user.email, password_hash=user.password_hash))
-        self._s.commit()
+        try:
+            self._s.commit()
+        except IntegrityError as exc:
+            self._s.rollback()
+            raise EmailAlreadyRegisteredError(user.email) from exc
 
 
 class SqlRefreshSessionRepository:
@@ -167,7 +222,7 @@ class SqlRefreshSessionRepository:
         expires_at_utc = row.expires_at
         if expires_at_utc.tzinfo is None:
             expires_at_utc = expires_at_utc.replace(tzinfo=UTC)
-        if row.revoked_at is not None or expires_at_utc <= now:
+        if row.revoked_at is not None:
             self._s.execute(
                 update(RefreshTokenRow)
                 .where(
@@ -177,6 +232,8 @@ class SqlRefreshSessionRepository:
                 .values(revoked_at=now)
             )
             self._s.commit()
+            return None
+        if expires_at_utc <= now:
             return None
         row.revoked_at = now
         row.replaced_by_hash = replacement_hash

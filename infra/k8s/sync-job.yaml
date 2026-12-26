@@ -6,10 +6,20 @@ spec:
   template:
     spec:
       restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
       containers:
         - name: sync
           image: card-tracker-api:dev
           imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           command: ["cards-sync", "--languages", "en", "--max-sets", "2"]
           envFrom: [{ secretRef: { name: card-tracker } }]
           env: [{ name: CARDS_LOCAL_IMAGE_DIR, value: /data/images }]
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }

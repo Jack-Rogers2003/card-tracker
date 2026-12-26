@@ -8,6 +8,13 @@ COPY apps/api/src apps/api/src
 RUN uv sync --locked --no-dev --package cardtracker-api
 COPY apps/api/alembic.ini apps/api/alembic.ini
 COPY apps/api/migrations apps/api/migrations
+RUN groupadd --gid 1000 app \
+    && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin app \
+    && mkdir -p /data/images \
+    && chown -R app:app /app /data/images
+USER 1000:1000
 WORKDIR /app/apps/api
 EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import os, urllib.request; port = os.environ.get('PORT', '8000'); urllib.request.urlopen(f'http://127.0.0.1:{port}/health/live', timeout=3)"]
 CMD ["sh", "-c", "uvicorn cardtracker.adapters.inbound.http.app:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]

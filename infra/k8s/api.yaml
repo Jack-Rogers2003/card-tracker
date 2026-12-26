@@ -14,15 +14,26 @@ spec:
   template:
     metadata: { labels: { app: api } }
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       containers:
         - name: api
           image: card-tracker-api:dev
           imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           envFrom: [{ secretRef: { name: card-tracker } }]
           env:
             - { name: CARDS_CORS_ORIGINS, value: '["http://localhost:8080"]' }
             - { name: CARDS_LOCAL_IMAGE_DIR, value: /data/images }
           ports: [{ containerPort: 8000 }]
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 512Mi }
           startupProbe:
             httpGet: { path: /health/live, port: 8000 }
             periodSeconds: 5
@@ -34,5 +45,6 @@ spec:
             httpGet: { path: /health/ready, port: 8000 }
             periodSeconds: 5
           volumeMounts: [{ name: images, mountPath: /data/images }]
+      # Ephemeral local image dir; use R2 or a shared volume if syncing images in-cluster.
       volumes:
         - { name: images, emptyDir: {} }
