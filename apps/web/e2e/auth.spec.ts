@@ -48,11 +48,11 @@ test("registers, tracks have/want cards across reload, and displays set progress
   await page.reload();
   expect((await refreshResponsePromise).status()).toBe(200);
 
-  await expect(alphaTile.getByRole("button", { name: "Have" })).toHaveAttribute(
+  await expect(alphaTile.getByRole("button", { name: "Have", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(beaconTile.getByRole("button", { name: "Want" })).toHaveAttribute(
+  await expect(beaconTile.getByRole("button", { name: "Want", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

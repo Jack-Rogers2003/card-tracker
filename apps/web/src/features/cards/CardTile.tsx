@@ -50,35 +50,37 @@ export function CardTile({ card, status, onStatusChange, onOpen }: Props) {
     (card.image_path ? `${IMAGE_BASE_URL}/${card.image_path}` : null);
   return (
     <article className="flex h-full flex-col gap-2 p-2">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={statusLabel ? `View ${card.name} (${statusLabel})` : `View ${card.name}`}
-        className="relative block overflow-hidden rounded-xl bg-slate-200 shadow-sm ring-1 ring-slate-900/10 transition duration-200 hover:-translate-y-1 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2"
-      >
-        <div className="aspect-[5/7]">
-          {imageUrl ? (
-            <img
-              src={imageUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="size-full object-cover"
-            />
-          ) : (
-            <div className="grid size-full place-items-center bg-gradient-to-br from-slate-200 to-slate-300 p-3 text-center text-sm font-medium text-slate-600">
-              {card.name}
-            </div>
-          )}
-        </div>
+      <div className="group relative transition duration-200 hover:-translate-y-1">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`View ${card.name}`}
+          className="block w-full overflow-hidden rounded-xl bg-slate-200 shadow-sm ring-1 ring-slate-900/10 transition duration-200 group-hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          <div className="aspect-[5/7]">
+            {imageUrl ? (
+              <img
+                src={imageUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="size-full object-cover"
+              />
+            ) : (
+              <div className="grid size-full place-items-center bg-gradient-to-br from-slate-200 to-slate-300 p-3 text-center text-sm font-medium text-slate-600">
+                {card.name}
+              </div>
+            )}
+          </div>
+        </button>
         {status && statusLabel && (
           <span
-            className={`absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${BADGE[status]}`}
+            className={`pointer-events-none absolute top-2 left-2 rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${BADGE[status]}`}
           >
             {statusLabel}
           </span>
         )}
-      </button>
+      </div>
       <p className="h-5 truncate text-sm">
         <span className="text-slate-600">#{card.number}</span>{" "}
         <span className="font-medium text-slate-800">{card.name}</span>

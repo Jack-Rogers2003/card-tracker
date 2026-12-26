@@ -46,8 +46,9 @@ describe("CardTile", () => {
     );
   });
 
-  it("includes the status badge text in the viewer button accessible name", () => {
+  it("keeps the viewer button accessible name clean when a status badge is shown", () => {
     render(<CardTile card={card} status="have" onStatusChange={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "View Charizard (Owned)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View Charizard" })).toBeInTheDocument();
+    expect(screen.getByText("Owned")).toBeInTheDocument();
   });
 });
