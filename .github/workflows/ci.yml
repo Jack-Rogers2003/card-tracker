@@ -102,7 +102,7 @@ jobs:
         with: { dockerfile: infra/docker/api.Dockerfile, config: .hadolint.yaml }
       - uses: hadolint/hadolint-action@v3.5.0
         with: { dockerfile: infra/docker/web.Dockerfile, config: .hadolint.yaml }
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/kubeconform
           key: kubeconform-${{ hashFiles('infra/k8s/*.yaml') }}
