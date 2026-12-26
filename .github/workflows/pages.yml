@@ -28,7 +28,7 @@ jobs:
           VITE_DEMO_MODE: "true"
           VITE_BASE_PATH: /pokemon-card-tracker/
         run: pnpm --filter @card-tracker/web build
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/dist
