@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import type { Card } from "../api/client";
+import { type Card, IS_DEMO } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Button } from "../components/Button";
 import { SearchIcon } from "../components/Icons";
@@ -100,13 +100,19 @@ export function BrowsePage() {
         {isLoading ? (
           <>
             <CardGridSkeleton />
-            <p className="mt-6 text-center text-sm text-slate-500">
-              Loading cards… the server may be waking up.
-            </p>
+            {!IS_DEMO && (
+              <p className="mt-6 text-center text-sm text-slate-500">
+                Loading cards… the server may be waking up.
+              </p>
+            )}
           </>
         ) : isError ? (
           <div role="alert" className="py-20 text-center text-slate-600">
-            <p>Could not load cards. The server may be waking up.</p>
+            <p>
+              {IS_DEMO
+                ? "Could not load sample cards."
+                : "Could not load cards. The server may be waking up."}
+            </p>
             <Button
               variant="secondary"
               className="mt-4"
@@ -122,7 +128,9 @@ export function BrowsePage() {
             <p className="mt-1 text-slate-600">
               {query
                 ? `Nothing matches "${query}" in ${LANGUAGES[language] ?? language}.`
-                : "No cards have been synced yet."}
+                : IS_DEMO
+                  ? `No sample cards are included for ${LANGUAGES[language] ?? language}.`
+                  : "No cards have been synced yet."}
             </p>
           </div>
         ) : (

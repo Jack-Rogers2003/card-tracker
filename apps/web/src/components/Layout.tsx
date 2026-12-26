@@ -1,8 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { IS_DEMO } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { resetDemoState } from "../demo/client";
+import { DEMO_EMAIL } from "../demo/seed";
 import { buttonClass } from "./Button";
 import { Logo } from "./Logo";
 
@@ -14,13 +16,33 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 export function Layout() {
-  const { isAuthenticated, email, logout } = useAuth();
+  const { isAuthenticated, email, authenticate, logout } = useAuth();
   const queryClient = useQueryClient();
+  const [isResetting, setIsResetting] = useState(false);
+  const [wasReset, setWasReset] = useState(false);
+  const resetTimerRef = useRef<number | null>(null);
 
-  const handleResetDemo = () => {
-    resetDemoState();
-    void queryClient.invalidateQueries({ queryKey: ["collection"] });
-    if (!isAuthenticated) window.location.reload();
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+    };
+  }, []);
+
+  const handleResetDemo = async () => {
+    if (isResetting) return;
+    setIsResetting(true);
+    try {
+      resetDemoState();
+      if (!isAuthenticated || email !== DEMO_EMAIL) {
+        await authenticate("login", DEMO_EMAIL, "demo");
+      }
+      await queryClient.refetchQueries({ queryKey: ["collection"] });
+      setWasReset(true);
+      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = window.setTimeout(() => setWasReset(false), 2500);
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   return (
@@ -32,35 +54,25 @@ export function Layout() {
           </span>{" "}
           <button
             type="button"
-            onClick={handleResetDemo}
-            className="font-semibold text-white underline hover:text-amber-300"
+            disabled={isResetting}
+            onClick={() => void handleResetDemo()}
+            className="rounded-sm font-semibold text-white underline underline-offset-2 hover:text-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:opacity-60"
           >
             Reset demo
           </button>
-          <span aria-hidden="true" className="mx-2 text-indigo-400">
-            ·
-          </span>
-          <a href={REPO_URL} className="font-semibold text-white underline hover:text-amber-300">
-            View source
-          </a>
-        </div>
-      )}
-      {IS_DEMO && (
-        <div className="bg-indigo-950 px-4 py-2 text-center text-xs text-indigo-100 sm:text-sm">
-          <span>
-            Interactive demo using original placeholder card art stored locally in your browser.
-          </span>{" "}
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            className="font-semibold text-white underline hover:text-amber-300"
+          <output
+            aria-live="polite"
+            className={wasReset ? "ml-2 font-medium text-amber-300" : "sr-only"}
           >
-            Reset demo
-          </button>
+            {wasReset ? "Demo reset!" : ""}
+          </output>
           <span aria-hidden="true" className="mx-2 text-indigo-400">
             ·
           </span>
-          <a href={REPO_URL} className="font-semibold text-white underline hover:text-amber-300">
+          <a
+            href={REPO_URL}
+            className="rounded-sm font-semibold text-white underline underline-offset-2 hover:text-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
             View source
           </a>
         </div>

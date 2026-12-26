@@ -8,6 +8,11 @@ import type {
 import { DEMO_CARDS, DEMO_EMAIL, DEMO_INITIAL_COLLECTION } from "./seed";
 
 const STORAGE_KEY = "card-tracker:demo-state:v1";
+const VALID_CARD_IDS = new Set(DEMO_CARDS.map((card) => card.id));
+
+function isCardStatus(value: unknown): value is CardStatus {
+  return value === "have" || value === "want";
+}
 
 interface DemoState {
   email: string;
@@ -23,6 +28,16 @@ function defaultState(): DemoState {
   };
 }
 
+function sanitizeCollection(raw: Record<string, unknown>): Record<string, CardStatus> {
+  const cleaned: Record<string, CardStatus> = {};
+  for (const [cardId, status] of Object.entries(raw)) {
+    if (VALID_CARD_IDS.has(cardId) && isCardStatus(status)) {
+      cleaned[cardId] = status;
+    }
+  }
+  return cleaned;
+}
+
 function loadState(): DemoState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -32,14 +47,15 @@ function loadState(): DemoState {
       typeof parsed.email !== "string" ||
       typeof parsed.signedIn !== "boolean" ||
       typeof parsed.collection !== "object" ||
-      parsed.collection === null
+      parsed.collection === null ||
+      Array.isArray(parsed.collection)
     ) {
       return defaultState();
     }
     return {
       email: parsed.email,
       signedIn: parsed.signedIn,
-      collection: { ...parsed.collection },
+      collection: sanitizeCollection(parsed.collection as Record<string, unknown>),
     };
   } catch {
     return defaultState();
