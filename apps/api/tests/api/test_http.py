@@ -1,6 +1,9 @@
+import json
+import logging
 import os
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import jwt
 import pytest
@@ -11,6 +14,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from cardtracker.adapters.inbound.http.app import create_app
+from cardtracker.adapters.inbound.http.observability import JsonLogFormatter
 from cardtracker.adapters.outbound.persistence.models import Base, CardRow, RefreshTokenRow
 from cardtracker.adapters.outbound.persistence.repositories import (
     SqlCardRepository,
@@ -273,3 +277,29 @@ def test_upsert_many_updates_existing_cards() -> None:
             assert updated.image_path == "cards/en/base1-4.webp"
     finally:
         engine.dispose()
+
+
+def test_request_id_header_and_json_logging(client: TestClient, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="cardtracker.http")
+
+    generated = client.get("/health/live")
+    assert generated.status_code == 200
+    generated_id = generated.headers["x-request-id"]
+    UUID(generated_id)
+
+    custom = client.get("/health/live", headers={"X-Request-ID": "trace-abc_123.4"})
+    assert custom.headers["x-request-id"] == "trace-abc_123.4"
+
+    unsafe = client.get("/health/live", headers={"X-Request-ID": "bad header!"})
+    assert unsafe.headers["x-request-id"] != "bad header!"
+    UUID(unsafe.headers["x-request-id"])
+
+    http_records = [r for r in caplog.records if r.name == "cardtracker.http"]
+    assert len(http_records) >= 3
+    formatted = json.loads(JsonLogFormatter().format(http_records[1]))
+    assert formatted["message"] == "http_request"
+    assert formatted["request_id"] == "trace-abc_123.4"
+    assert formatted["method"] == "GET"
+    assert formatted["path"] == "/health/live"
+    assert formatted["status_code"] == 200
+    assert isinstance(formatted["duration_ms"], (int, float))
