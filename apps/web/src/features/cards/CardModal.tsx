@@ -63,7 +63,7 @@ export function CardModal({ card, status, onStatusChange, onClose }: Props) {
               onClick={toggle("have")}
               className={`inline-flex h-11 items-center justify-center gap-2 rounded-lg font-medium ring-1 transition ${
                 status === "have"
-                  ? "bg-emerald-600 text-white ring-emerald-600"
+                  ? "bg-emerald-700 text-white ring-emerald-700"
                   : "bg-white ring-slate-300 hover:bg-slate-50"
               }`}
             >
