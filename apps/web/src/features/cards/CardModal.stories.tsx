@@ -7,7 +7,7 @@ const card: Card = {
   id: "en:base1-4",
   language: "en",
   set_id: "base1",
-  name: "Charizard",
+  name: "Sunspire Stag",
   number: "4",
   image_path: null,
   image_hires_url: null,

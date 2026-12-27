@@ -39,7 +39,7 @@ export const SearchWithIcon: Story = {
   args: {
     label: "Search collection",
     type: "search",
-    placeholder: "Charizard",
+    placeholder: "Sunspire Stag",
     trailing: <SearchIcon className="size-4 text-slate-500" />,
   },
 };

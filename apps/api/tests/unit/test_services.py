@@ -86,7 +86,7 @@ CARD = Card(
     external_id="base1-4",
     language="en",
     set_id="base1",
-    name="Charizard",
+    name="Sunspire Stag",
     number="4",
 )
 
@@ -122,7 +122,14 @@ def test_sync_downloads_thumbnail_only_when_explicitly_enabled() -> None:
 
         def list_cards(self, language: str, set_id: str):
             yield Card(
-                "en:base1-4", "base1-4", "en", "base1", "Charizard", "4", None, "http://x/high.webp"
+                "en:base1-4",
+                "base1-4",
+                "en",
+                "base1",
+                "Sunspire Stag",
+                "4",
+                None,
+                "http://x/high.webp",
             )
 
         def download(self, url: str) -> bytes:
@@ -162,7 +169,7 @@ def test_sync_does_not_download_images_by_default() -> None:
                 CARD.name,
                 CARD.number,
                 "cards/en/base1-4.webp",
-                "https://assets.tcgdex.net/en/base1/4/high.webp",
+                "https://cdn.example.com/en/set1/4/high.webp",
             )
 
         def download(self, url: str) -> bytes:
@@ -182,7 +189,7 @@ def test_sync_does_not_download_images_by_default() -> None:
     cards = FakeCards()
     assert SyncService(Source(), Images(), Thumbs(), cards).run(["en"]) == 1
     assert cards.cards[CARD.id].image_path is None
-    assert cards.cards[CARD.id].image_hires_url == "https://assets.tcgdex.net/en/base1/4/high.webp"
+    assert cards.cards[CARD.id].image_hires_url == "https://cdn.example.com/en/set1/4/high.webp"
 
 
 def test_sync_dry_run_does_not_write_images_or_cards() -> None:
