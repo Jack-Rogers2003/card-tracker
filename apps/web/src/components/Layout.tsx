@@ -8,7 +8,7 @@ import { DEMO_EMAIL } from "../demo/seed";
 import { buttonClass } from "./Button";
 import { Logo } from "./Logo";
 
-const REPO_URL = "https://github.com/Jack-Rogers2003/pokemon-card-tracker";
+const REPO_URL = "https://github.com/Jack-Rogers2003/card-tracker";
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-3 py-1.5 text-sm font-medium transition ${
@@ -119,18 +119,9 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="border-t border-slate-200 bg-white py-6 text-center text-sm text-slate-500">
-        {IS_DEMO ? (
-          "Demo mode uses original generated sample cards and SVG artwork. "
-        ) : (
-          <>
-            Card data and images from{" "}
-            <a className="underline hover:text-slate-800" href="https://tcgdex.dev">
-              TCGdex
-            </a>
-            .{" "}
-          </>
-        )}
-        Not affiliated with Nintendo, Creatures or The Pokémon Company.
+        {IS_DEMO
+          ? "Demo mode uses original generated sample cards and SVG artwork."
+          : "Catalog data provided by your configured card-source adapter (optional TCGdex adapter included)."}
       </footer>
     </div>
   );

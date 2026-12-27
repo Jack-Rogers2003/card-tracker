@@ -48,7 +48,7 @@ def client(tmp_path) -> Iterator[TestClient]:
                 "external_id": "base1-4",
                 "language": "en",
                 "set_id": "base1",
-                "name": "Charizard",
+                "name": "Sunspire Stag",
                 "number": "4",
             },
         )
@@ -72,12 +72,12 @@ def test_health(client: TestClient) -> None:
 
 def test_cards_listing(client: TestClient) -> None:
     cards = client.get("/cards", params={"language": "en"}).json()
-    assert [c["name"] for c in cards] == ["Charizard"]
+    assert [c["name"] for c in cards] == ["Sunspire Stag"]
 
 
 def test_card_search(client: TestClient) -> None:
-    assert len(client.get("/cards", params={"q": "chari"}).json()) == 1
-    assert client.get("/cards", params={"q": "pika"}).json() == []
+    assert len(client.get("/cards", params={"q": "sunsp"}).json()) == 1
+    assert client.get("/cards", params={"q": "tide"}).json() == []
 
 
 def test_collection_flow(client: TestClient) -> None:
@@ -95,7 +95,7 @@ def test_collection_flow(client: TestClient) -> None:
         {"card_id": "en:base1-4", "status": "have"}
     ]
     cards = client.get("/collection/cards", params={"status": "have"}, headers=headers).json()
-    assert [(c["name"], c["status"]) for c in cards] == [("Charizard", "have")]
+    assert [(c["name"], c["status"]) for c in cards] == [("Sunspire Stag", "have")]
     assert client.get("/collection/cards", params={"status": "want"}, headers=headers).json() == []
     assert client.get("/collection/progress", headers=headers).json() == [
         {"language": "en", "set_id": "base1", "total": 1, "have": 1, "want": 0}
@@ -255,7 +255,7 @@ def test_upsert_many_updates_existing_cards() -> None:
             repo = SqlCardRepository(session)
             repo.upsert_many([])
             repo.upsert_many(
-                [Card("en:base1-4", "base1-4", "en", "base1", "Charizard", "4", None, None)]
+                [Card("en:base1-4", "base1-4", "en", "base1", "Sunspire Stag", "4", None, None)]
             )
             repo.upsert_many(
                 [
@@ -264,7 +264,7 @@ def test_upsert_many_updates_existing_cards() -> None:
                         "base1-4",
                         "en",
                         "base1",
-                        "Charizard Holo",
+                        "Sunspire Stag Foil",
                         "4",
                         "cards/en/base1-4.webp",
                         "https://example.com/high.webp",
@@ -273,7 +273,7 @@ def test_upsert_many_updates_existing_cards() -> None:
             )
             updated = repo.get("en:base1-4")
             assert updated is not None
-            assert updated.name == "Charizard Holo"
+            assert updated.name == "Sunspire Stag Foil"
             assert updated.image_path == "cards/en/base1-4.webp"
     finally:
         engine.dispose()

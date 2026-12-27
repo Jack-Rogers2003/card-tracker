@@ -32,7 +32,7 @@ def test_tcgdex_list_cards_maps_metadata_and_optional_image() -> None:
         "cards": [
             {
                 "id": "base1-4",
-                "name": "Charizard",
+                "name": "Sunspire Stag",
                 "localId": "4",
                 "image": "https://assets.tcgdex.net/en/base1/4",
             },

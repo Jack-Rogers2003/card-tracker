@@ -35,7 +35,9 @@ export function AuthShell({ title, subtitle, footer, children }: Props) {
             ))}
           </ul>
         </div>
-        <p className="relative text-sm text-indigo-200/70">Card data from TCGdex.</p>
+        <p className="relative text-sm text-indigo-200/70">
+          Pluggable catalog adapters — bring your own card data source.
+        </p>
       </aside>
       <div className="flex items-center justify-center px-4 py-12 sm:px-8">
         <div className="w-full max-w-md animate-fade-up">

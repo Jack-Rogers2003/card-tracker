@@ -58,7 +58,7 @@ export function WelcomePage() {
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:py-28">
           <div className="animate-fade-up">
             <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm text-indigo-100 ring-1 ring-white/15">
-              Free Pokémon card collection tracker
+              Free trading card collection tracker
             </p>
             <h1 className="mt-6 text-4xl font-bold tracking-tight text-balance sm:text-6xl">
               Every card.

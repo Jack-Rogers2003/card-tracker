@@ -1,6 +1,6 @@
 # Card Tracker
 
-Pokémon card collection tracker: multi-language card browsing, have/want lists, and per-set collection progress. A scanner is a future extension.
+Trading card collection tracker: multi-language card browsing, have/want lists, and per-set collection progress, built around a pluggable catalog adapter port (`CardSource`). A scanner is a future extension.
 
 <img width="2560" height="1330" alt="image" src="https://github.com/user-attachments/assets/4a9512d9-b573-4032-8d15-9fe959885477" />
 
@@ -22,4 +22,4 @@ Prerequisites: Node 26 + pnpm, Python 3.15 + [uv](https://docs.astral.sh/uv/), D
 
 Common tasks: `make install`, `make test`, `make test-e2e`, `make lint`, `make up`.
 
-Browse works without an account. There is no hosted demo deployment; run the stack locally to explore it. To try collection tracking, register a local account. Card artwork is loaded from TCGdex by default; metadata sync does not copy images. See [operations](docs/operations.md) for deployment settings, data sync, and troubleshooting.
+Browse works without an account. Try the [interactive GitHub Pages demo](https://jack-rogers2003.github.io/card-tracker/) (powered by original sample cards stored in your browser), or run the full stack locally. An optional [TCGdex](https://tcgdex.dev) adapter is included for catalog sync; metadata sync does not copy images. See [operations](docs/operations.md) for deployment settings, data sync, and troubleshooting.

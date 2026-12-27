@@ -11,7 +11,7 @@ const meta = {
       id: "en:base1-4",
       language: "en",
       set_id: "base1",
-      name: "Charizard",
+      name: "Sunspire Stag",
       number: "4",
       image_path: null,
       image_hires_url: null,
@@ -37,7 +37,7 @@ export const LongName: Story = {
       id: "en:demo-1",
       language: "en",
       set_id: "demo",
-      name: "Pikachu with a Very Long Card Name",
+      name: "Beacon Moth with a Very Long Card Name",
       number: "001/198",
       image_path: null,
       image_hires_url: null,
@@ -52,7 +52,9 @@ export const MarkAsOwned: Story = {
 };
 export const OpenDetails: Story = {
   play: async ({ args, canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "View Charizard" }));
+    await userEvent.click(
+      within(canvasElement).getByRole("button", { name: "View Sunspire Stag" }),
+    );
     await expect(args.onOpen).toHaveBeenCalled();
   },
 };
