@@ -136,6 +136,7 @@ jobs:
       - run: docker build -f infra/docker/api.Dockerfile -t card-tracker-api:ci .
       - run: docker build -f infra/docker/web.Dockerfile -t card-tracker-web:ci .
       - uses: aquasecurity/trivy-action@0.30.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: card-tracker-api:ci
           format: table
@@ -143,6 +144,7 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL,HIGH
       - uses: aquasecurity/trivy-action@0.30.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: card-tracker-web:ci
           format: table
