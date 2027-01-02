@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "api:types": "uv run --project ../api python ../api/scripts/export_openapi.py && openapi-typescript ../../apps/api/openapi.json -o src/api/schema.d.ts",
+    "api:types": "uv run --project ../api python ../api/scripts/export_openapi.py | openapi-typescript -o src/api/schema.d.ts",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
