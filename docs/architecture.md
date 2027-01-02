@@ -11,7 +11,7 @@ domain             entities, errors, repository ports    ─┘
 
 Rules are enforced in CI by import-linter (`uv run lint-imports`): layers only import downward, and `domain`/`application` import no framework packages.
 
-Keep simple CRUD thin; use ports where there is a real seam to swap (TCGdex, image store, later the matcher). The web client types are generated from the API OpenAPI schema with `pnpm api:types`; regenerate both checked-in schema outputs when an API contract changes.
+Keep simple CRUD thin; use ports where there is a real seam to swap (TCGdex, image store, later the matcher). The web client types are generated from the API OpenAPI schema with `pnpm api:types`; regenerate `apps/web/src/api/schema.d.ts` when an API contract changes.
 
 ## System overview
 
