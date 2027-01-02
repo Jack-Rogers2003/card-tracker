@@ -85,6 +85,65 @@
         "title": "CardPageOut",
         "type": "object"
       },
+      "CardSetOut": {
+        "properties": {
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series"
+          }
+        },
+        "required": [
+          "id",
+          "external_id",
+          "language",
+          "name"
+        ],
+        "title": "CardSetOut",
+        "type": "object"
+      },
+      "CardSort": {
+        "enum": [
+          "number",
+          "name",
+          "set"
+        ],
+        "title": "CardSort",
+        "type": "string"
+      },
       "CardStatus": {
         "enum": [
           "have",
@@ -171,6 +230,15 @@
         "title": "CollectionEntryOut",
         "type": "object"
       },
+      "CollectionFilter": {
+        "enum": [
+          "have",
+          "want",
+          "unowned"
+        ],
+        "title": "CollectionFilter",
+        "type": "string"
+      },
       "Credentials": {
         "properties": {
           "email": {
@@ -215,9 +283,42 @@
             "title": "Language",
             "type": "string"
           },
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series"
+          },
           "set_id": {
             "title": "Set Id",
             "type": "string"
+          },
+          "set_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Set Name"
           },
           "total": {
             "title": "Total",
@@ -491,6 +592,31 @@
           },
           {
             "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CollectionFilter"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CardSort",
+              "default": "number"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -551,6 +677,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Cards"
       }
     },
@@ -774,6 +905,56 @@
           }
         },
         "summary": "Readiness"
+      }
+    },
+    "/sets": {
+      "get": {
+        "operationId": "list_sets_sets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CardSetOut"
+                  },
+                  "title": "Response List Sets Sets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sets"
       }
     }
   }

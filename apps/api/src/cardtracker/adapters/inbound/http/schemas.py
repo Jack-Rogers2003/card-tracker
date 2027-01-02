@@ -48,3 +48,15 @@ class SetProgressOut(BaseModel):
     total: int
     have: int
     want: int
+    set_name: str | None = None
+    series: str | None = None
+    release_date: str | None = None
+
+
+class CardSetOut(BaseModel):
+    id: str
+    external_id: str
+    language: str
+    name: str
+    series: str | None = None
+    release_date: str | None = None

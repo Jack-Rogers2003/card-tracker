@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import case, delete, func, or_, select, tuple_, update
+from sqlalchemy import case, delete, exists, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -14,29 +14,48 @@ from cardtracker.adapters.outbound.persistence.models import (
     CardRow,
     CollectionEntryRow,
     RefreshTokenRow,
+    SetRow,
     UserRow,
 )
 from cardtracker.domain.errors import EmailAlreadyRegisteredError, InvalidCursorError
-from cardtracker.domain.models import Card, CardPage, CardStatus, CollectionItem, SetProgress, User
+from cardtracker.domain.models import (
+    Card,
+    CardPage,
+    CardSet,
+    CardSort,
+    CardStatus,
+    CollectionFilter,
+    CollectionItem,
+    SetProgress,
+    User,
+)
 
 
-def _encode_cursor(card: Card) -> str:
-    payload = json.dumps([card.language, card.set_id, card.number, card.id]).encode("utf-8")
+def _encode_cursor(sort: CardSort, card: Card) -> str:
+    if sort == CardSort.NAME:
+        values = [sort.value, card.name, card.language, card.set_id, card.number, card.id]
+    elif sort == CardSort.SET:
+        values = [sort.value, card.set_id, card.number, card.id]
+    else:
+        values = [sort.value, card.language, card.set_id, card.number, card.id]
+    payload = json.dumps(values).encode("utf-8")
     return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
 
 
-def _decode_cursor(cursor: str) -> tuple[str, str, str, str]:
+def _decode_cursor(cursor: str, expected_sort: CardSort) -> tuple[str, ...]:
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        expected_len = {CardSort.NAME: 6, CardSort.SET: 4, CardSort.NUMBER: 5}[expected_sort]
         is_valid = (
             isinstance(data, list)
-            and len(data) == 4  # noqa: PLR2004
+            and len(data) == expected_len
             and all(isinstance(v, str) for v in data)
+            and data[0] == expected_sort.value
         )
         if not is_valid:
             raise InvalidCursorError(cursor)
-        return data[0], data[1], data[2], data[3]
+        return tuple(data[1:])
     except Exception as exc:
         if isinstance(exc, InvalidCursorError):
             raise
@@ -69,28 +88,60 @@ class SqlCardRepository:
         *,
         offset: int = 0,
         cursor: str | None = None,
+        user_id: str | None = None,
+        status_filter: CollectionFilter | None = None,
+        sort: CardSort = CardSort.NUMBER,
     ) -> CardPage:
-        stmt = select(CardRow).order_by(
-            CardRow.language, CardRow.set_id, CardRow.number, CardRow.id
-        )
+        if status_filter in (CollectionFilter.HAVE, CollectionFilter.WANT) and user_id is None:
+            return CardPage(items=[], next_cursor=None)
+
+        sort_cols = {
+            CardSort.NUMBER: (CardRow.language, CardRow.set_id, CardRow.number, CardRow.id),
+            CardSort.NAME: (
+                CardRow.name,
+                CardRow.language,
+                CardRow.set_id,
+                CardRow.number,
+                CardRow.id,
+            ),
+            CardSort.SET: (CardRow.set_id, CardRow.number, CardRow.id),
+        }[sort]
+        stmt = select(CardRow).order_by(*sort_cols)
         if language:
             stmt = stmt.where(CardRow.language == language)
         if set_id:
             stmt = stmt.where(CardRow.set_id == set_id)
         if query:
             stmt = stmt.where(CardRow.name.ilike(f"%{query}%"))
+        if status_filter is not None and user_id is not None:
+            if status_filter == CollectionFilter.UNOWNED:
+                stmt = stmt.where(
+                    ~exists(
+                        select(1).where(
+                            (CollectionEntryRow.card_id == CardRow.id)
+                            & (CollectionEntryRow.user_id == user_id)
+                        )
+                    )
+                )
+            else:
+                stmt = stmt.where(
+                    exists(
+                        select(1).where(
+                            (CollectionEntryRow.card_id == CardRow.id)
+                            & (CollectionEntryRow.user_id == user_id)
+                            & (CollectionEntryRow.status == status_filter.value)
+                        )
+                    )
+                )
         if cursor is not None:
-            c_lang, c_set, c_num, c_id = _decode_cursor(cursor)
-            stmt = stmt.where(
-                tuple_(CardRow.language, CardRow.set_id, CardRow.number, CardRow.id)
-                > (c_lang, c_set, c_num, c_id)
-            )
+            cursor_vals = _decode_cursor(cursor, sort)
+            stmt = stmt.where(tuple_(*sort_cols) > cursor_vals)
         elif offset > 0:
             stmt = stmt.offset(offset)
         rows = list(self._s.scalars(stmt.limit(limit + 1)))
         has_more = len(rows) > limit
         items = [_to_card(r) for r in rows[:limit]]
-        next_cursor = _encode_cursor(items[-1]) if has_more and items else None
+        next_cursor = _encode_cursor(sort, items[-1]) if has_more and items else None
         return CardPage(items=items, next_cursor=next_cursor)
 
     def get(self, card_id: str) -> Card | None:
@@ -161,6 +212,83 @@ class SqlCardRepository:
         self._s.commit()
 
 
+def _to_card_set(row: SetRow) -> CardSet:
+    return CardSet(
+        id=row.id,
+        external_id=row.external_id,
+        language=row.language,
+        name=row.name,
+        series=row.series,
+        release_date=row.release_date,
+    )
+
+
+class SqlSetRepository:
+    def __init__(self, session: Session) -> None:
+        self._s = session
+
+    def list(self, language: str | None = None) -> Sequence[CardSet]:
+        stmt = select(SetRow).order_by(SetRow.language, SetRow.release_date, SetRow.name)
+        if language:
+            stmt = stmt.where(SetRow.language == language)
+        return [_to_card_set(r) for r in self._s.scalars(stmt)]
+
+    def upsert_many(self, sets: Sequence[CardSet]) -> None:
+        if not sets:
+            return
+        values = [
+            {
+                "id": s.id,
+                "external_id": s.external_id,
+                "language": s.language,
+                "name": s.name,
+                "series": s.series,
+                "release_date": s.release_date,
+            }
+            for s in sets
+        ]
+        dialect = self._s.get_bind().dialect.name
+        if dialect == "postgresql":
+            stmt = pg_insert(SetRow).values(values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[SetRow.id],
+                set_={
+                    "external_id": stmt.excluded.external_id,
+                    "language": stmt.excluded.language,
+                    "name": stmt.excluded.name,
+                    "series": stmt.excluded.series,
+                    "release_date": stmt.excluded.release_date,
+                },
+            )
+            self._s.execute(stmt)
+        elif dialect == "sqlite":
+            stmt = sqlite_insert(SetRow).values(values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[SetRow.id],
+                set_={
+                    "external_id": stmt.excluded.external_id,
+                    "language": stmt.excluded.language,
+                    "name": stmt.excluded.name,
+                    "series": stmt.excluded.series,
+                    "release_date": stmt.excluded.release_date,
+                },
+            )
+            self._s.execute(stmt)
+        else:
+            for s in sets:
+                self._s.merge(
+                    SetRow(
+                        id=s.id,
+                        external_id=s.external_id,
+                        language=s.language,
+                        name=s.name,
+                        series=s.series,
+                        release_date=s.release_date,
+                    )
+                )
+        self._s.commit()
+
+
 class SqlCollectionRepository:
     def __init__(self, session: Session) -> None:
         self._s = session
@@ -199,18 +327,40 @@ class SqlCollectionRepository:
                 func.count(CardRow.id),
                 have_count,
                 want_count,
+                SetRow.name,
+                SetRow.series,
+                SetRow.release_date,
             )
             .outerjoin(
                 CollectionEntryRow,
                 (CollectionEntryRow.card_id == CardRow.id)
                 & (CollectionEntryRow.user_id == user_id),
             )
-            .group_by(CardRow.language, CardRow.set_id)
+            .outerjoin(
+                SetRow,
+                (SetRow.language == CardRow.language) & (SetRow.external_id == CardRow.set_id),
+            )
+            .group_by(
+                CardRow.language,
+                CardRow.set_id,
+                SetRow.name,
+                SetRow.series,
+                SetRow.release_date,
+            )
             .order_by(CardRow.language, CardRow.set_id)
         )
         return [
-            SetProgress(language, set_id, total, have or 0, want or 0)
-            for language, set_id, total, have, want in rows
+            SetProgress(
+                language,
+                set_id,
+                total,
+                have or 0,
+                want or 0,
+                set_name,
+                series,
+                release_date,
+            )
+            for language, set_id, total, have, want, set_name, series, release_date in rows
         ]
 
 

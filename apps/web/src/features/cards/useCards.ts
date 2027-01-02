@@ -1,16 +1,36 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ApiError, api, type CardStatus, type CollectionEntry } from "../../api/client";
+import {
+  ApiError,
+  api,
+  type CardQueryFilters,
+  type CardStatus,
+  type CollectionEntry,
+} from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 
 const PAGE_SIZE = 200;
 
-export function useCards(language: string, query: string) {
+export function useSets(language: string) {
+  return useQuery({
+    queryKey: ["sets", language],
+    queryFn: () => api.listSets(language),
+  });
+}
+
+export function useCards(language: string, query: string, filters: CardQueryFilters = {}) {
   const result = useInfiniteQuery({
-    queryKey: ["cards", language, query],
+    queryKey: [
+      "cards",
+      language,
+      query,
+      filters.setId ?? "",
+      filters.status ?? "",
+      filters.sort ?? "number",
+    ],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => api.listCards(language, pageParam, PAGE_SIZE, query),
+    queryFn: ({ pageParam }) => api.listCards(language, pageParam, PAGE_SIZE, query, filters),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
   return { ...result, cards: result.data?.pages.flatMap((page) => page.items) ?? [] };

@@ -6,11 +6,20 @@ export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 export const IMAGE_BASE_URL = import.meta.env.VITE_IMAGE_BASE_URL ?? `${API_URL}/images`;
 
 export type CardStatus = components["schemas"]["CardStatus"];
+export type CollectionFilter = components["schemas"]["CollectionFilter"];
+export type CardSort = components["schemas"]["CardSort"];
 export type Card = components["schemas"]["CardOut"];
 export type CardPage = components["schemas"]["CardPageOut"];
+export type CardSet = components["schemas"]["CardSetOut"];
 export type CollectionEntry = components["schemas"]["CollectionEntryOut"];
 export type CollectionCard = components["schemas"]["CollectionCardOut"];
 export type CollectionProgress = components["schemas"]["SetProgressOut"];
+
+export interface CardQueryFilters {
+  setId?: string;
+  status?: CollectionFilter | "";
+  sort?: CardSort;
+}
 
 let accessToken: string | null = null;
 
@@ -101,9 +110,24 @@ async function request<T>(path: string, init: RequestInit = {}, canRefresh = tru
 export const api = IS_DEMO
   ? demoApi
   : {
-      listCards: (language: string, cursor: string | null, limit: number, q: string) => {
+      listSets: (language?: string) => {
+        const params = new URLSearchParams();
+        if (language) params.set("language", language);
+        const qs = params.toString();
+        return request<CardSet[]>(qs ? `/sets?${qs}` : "/sets");
+      },
+      listCards: (
+        language: string,
+        cursor: string | null,
+        limit: number,
+        q: string,
+        filters: CardQueryFilters = {},
+      ) => {
         const params = new URLSearchParams({ language, limit: String(limit), q });
         if (cursor) params.set("cursor", cursor);
+        if (filters.setId) params.set("set_id", filters.setId);
+        if (filters.status) params.set("status", filters.status);
+        if (filters.sort && filters.sort !== "number") params.set("sort", filters.sort);
         return request<CardPage>(`/cards?${params}`);
       },
       listCollection: () => request<CollectionEntry[]>("/collection"),

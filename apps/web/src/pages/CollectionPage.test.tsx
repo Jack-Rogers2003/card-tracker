@@ -16,7 +16,18 @@ vi.mock("../features/cards/useCards", () => ({
     refetch: vi.fn(),
   }),
   useCollectionProgress: () => ({
-    data: [{ language: "en", set_id: "base1", total: 100, have: 25, want: 4 }],
+    data: [
+      {
+        language: "en",
+        set_id: "base1",
+        set_name: "Base Set",
+        series: "Classic",
+        release_date: "1999-01-09",
+        total: 100,
+        have: 25,
+        want: 4,
+      },
+    ],
     isLoading: false,
     isError: false,
     isFetching: false,
@@ -35,6 +46,8 @@ describe("CollectionPage", () => {
     expect(
       screen.getByRole("progressbar", { name: "en base1 collection progress" }),
     ).toHaveAttribute("aria-valuenow", "25");
+    expect(screen.getByText("Base Set")).toBeInTheDocument();
+    expect(screen.getByText("Classic · 1999-01-09")).toBeInTheDocument();
     expect(screen.getByText("25 / 100 owned")).toBeInTheDocument();
     expect(screen.getByText("4 wanted · 25% collected")).toBeInTheDocument();
   });

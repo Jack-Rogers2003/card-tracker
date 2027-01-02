@@ -81,9 +81,17 @@ export function CollectionPage() {
                   className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                 >
                   <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="font-medium">
-                      {set.set_id} <span className="text-xs text-slate-500">{set.language}</span>
-                    </h3>
+                    <div>
+                      <h3 className="font-medium">
+                        {set.set_name ?? set.set_id}{" "}
+                        <span className="text-xs text-slate-500">{set.language}</span>
+                      </h3>
+                      {(set.series || set.release_date) && (
+                        <p className="text-xs text-slate-500">
+                          {[set.series, set.release_date].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
+                    </div>
                     <span className="text-sm text-slate-600">
                       {set.have} / {set.total} owned
                     </span>

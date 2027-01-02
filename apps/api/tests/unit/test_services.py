@@ -10,7 +10,15 @@ from cardtracker.domain.errors import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
 )
-from cardtracker.domain.models import Card, CardPage, CardStatus, SetRef, User
+from cardtracker.domain.models import (
+    Card,
+    CardPage,
+    CardSort,
+    CardStatus,
+    CollectionFilter,
+    SetRef,
+    User,
+)
 
 
 class FakeUsers:
@@ -53,6 +61,9 @@ class FakeCards:
         *,
         offset: int = 0,
         cursor: str | None = None,
+        user_id: str | None = None,
+        status_filter: CollectionFilter | None = None,
+        sort: CardSort = CardSort.NUMBER,
     ) -> CardPage:
         items = list(self.cards.values())[offset : offset + limit]
         return CardPage(items=items, next_cursor=None)

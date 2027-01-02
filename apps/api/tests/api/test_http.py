@@ -15,17 +15,18 @@ from sqlalchemy.pool import StaticPool
 
 from cardtracker.adapters.inbound.http.app import create_app
 from cardtracker.adapters.inbound.http.observability import JsonLogFormatter
-from cardtracker.adapters.outbound.persistence.models import Base, CardRow, RefreshTokenRow
+from cardtracker.adapters.outbound.persistence.models import Base, CardRow, RefreshTokenRow, SetRow
 from cardtracker.adapters.outbound.persistence.repositories import (
     SqlCardRepository,
     SqlRefreshSessionRepository,
+    SqlSetRepository,
     SqlUserRepository,
 )
 from cardtracker.adapters.outbound.security import JwtTokenIssuer
 from cardtracker.application.auth import RefreshSessionService
 from cardtracker.config import Settings
 from cardtracker.domain.errors import EmailAlreadyRegisteredError
-from cardtracker.domain.models import Card, User
+from cardtracker.domain.models import Card, CardSet, User
 
 
 @pytest.fixture
@@ -99,7 +100,16 @@ def test_collection_flow(client: TestClient) -> None:
     assert [(c["name"], c["status"]) for c in cards] == [("Sunspire Stag", "have")]
     assert client.get("/collection/cards", params={"status": "want"}, headers=headers).json() == []
     assert client.get("/collection/progress", headers=headers).json() == [
-        {"language": "en", "set_id": "base1", "total": 1, "have": 1, "want": 0}
+        {
+            "language": "en",
+            "set_id": "base1",
+            "total": 1,
+            "have": 1,
+            "want": 0,
+            "set_name": None,
+            "series": None,
+            "release_date": None,
+        }
     ]
     assert (
         client.put("/collection/missing", json={"status": "want"}, headers=headers).status_code
@@ -157,7 +167,16 @@ def test_collection_is_private_to_each_user(client: TestClient) -> None:
     assert client.get("/collection", headers=bob_headers).json() == []
     assert client.get("/collection/cards", headers=bob_headers).json() == []
     assert client.get("/collection/progress", headers=bob_headers).json() == [
-        {"language": "en", "set_id": "base1", "total": 1, "have": 0, "want": 0}
+        {
+            "language": "en",
+            "set_id": "base1",
+            "total": 1,
+            "have": 0,
+            "want": 0,
+            "set_name": None,
+            "series": None,
+            "release_date": None,
+        }
     ]
 
 
@@ -420,3 +439,69 @@ def test_refresh_token_cleanup_removes_expired_and_old_revoked() -> None:
             assert session.get(RefreshTokenRow, "active-tok") is not None
     finally:
         engine.dispose()
+
+
+def test_sets_endpoint_and_browse_status_sort_filters(client: TestClient) -> None:
+    engine = client.app.state.session_factory.kw["bind"]
+    with Session(engine) as session:
+        SqlSetRepository(session).upsert_many(
+            [
+                CardSet(
+                    id="en:base1",
+                    external_id="base1",
+                    language="en",
+                    name="Base Set",
+                    series="Classic",
+                    release_date="1999-01-09",
+                ),
+                CardSet(
+                    id="en:base2",
+                    external_id="base2",
+                    language="en",
+                    name="Jungle",
+                    series="Classic",
+                    release_date="1999-06-16",
+                ),
+            ]
+        )
+        SqlCardRepository(session).upsert_many(
+            [
+                Card("en:base2-1", "base2-1", "en", "base2", "Aero Lynx", "1"),
+                Card("en:base1-2", "base1-2", "en", "base1", "Zephyr Moth", "2"),
+            ]
+        )
+
+    sets = client.get("/sets", params={"language": "en"}).json()
+    assert [(s["external_id"], s["name"], s["series"]) for s in sets] == [
+        ("base1", "Base Set", "Classic"),
+        ("base2", "Jungle", "Classic"),
+    ]
+
+    by_name = client.get("/cards", params={"language": "en", "sort": "name", "limit": 2}).json()
+    assert [c["name"] for c in by_name["items"]] == ["Aero Lynx", "Sunspire Stag"]
+    page2 = client.get(
+        "/cards",
+        params={"language": "en", "sort": "name", "limit": 2, "cursor": by_name["next_cursor"]},
+    ).json()
+    assert [c["name"] for c in page2["items"]] == ["Zephyr Moth"]
+
+    token = client.post(
+        "/auth/register", json={"email": "filter@example.com", "password": "password123"}
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    client.put("/collection/en:base1-4", json={"status": "have"}, headers=headers)
+    client.put("/collection/en:base2-1", json={"status": "want"}, headers=headers)
+
+    owned = client.get("/cards", params={"status": "have"}, headers=headers).json()["items"]
+    assert [c["id"] for c in owned] == ["en:base1-4"]
+    wanted = client.get("/cards", params={"status": "want"}, headers=headers).json()["items"]
+    assert [c["id"] for c in wanted] == ["en:base2-1"]
+    unowned = client.get("/cards", params={"status": "unowned"}, headers=headers).json()["items"]
+    assert [c["id"] for c in unowned] == ["en:base1-2"]
+
+    progress = client.get("/collection/progress", headers=headers).json()
+    base1 = next(p for p in progress if p["set_id"] == "base1")
+    assert base1["set_name"] == "Base Set"
+    assert base1["series"] == "Classic"
+    assert base1["release_date"] == "1999-01-09"
+    assert SetRow.__tablename__ == "sets"
