@@ -7,6 +7,7 @@ from uuid import UUID
 
 import jwt
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import create_engine, insert
@@ -133,6 +134,7 @@ def test_refresh_tokens_rotate_and_replay_revokes_session(client: TestClient) ->
     assert response.status_code == 201
     assert "httponly" in response.headers["set-cookie"].lower()
     original = client.cookies.get("refresh_token")
+    assert original is not None
 
     refreshed = client.post("/auth/refresh", headers=origin)
     assert refreshed.status_code == 200
@@ -326,6 +328,7 @@ def test_request_id_header_and_json_logging(client: TestClient, caplog) -> None:
 
 
 def test_cursor_pagination_and_invalid_cursor(client: TestClient) -> None:
+    assert isinstance(client.app, FastAPI)
     engine = client.app.state.session_factory.kw["bind"]
     with engine.begin() as conn:
         conn.execute(
@@ -442,6 +445,7 @@ def test_refresh_token_cleanup_removes_expired_and_old_revoked() -> None:
 
 
 def test_sets_endpoint_and_browse_status_sort_filters(client: TestClient) -> None:
+    assert isinstance(client.app, FastAPI)
     engine = client.app.state.session_factory.kw["bind"]
     with Session(engine) as session:
         SqlSetRepository(session).upsert_many(
