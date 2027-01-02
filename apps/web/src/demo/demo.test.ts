@@ -36,10 +36,22 @@ describe("demoApi", () => {
     expect((await demoRefreshSession()).email).toBe("collector@example.com");
   });
 
-  it("filters cards by language and search query", async () => {
+  it("filters cards by language, set, status, sort, and search query", async () => {
+    const sets = await demoApi.listSets("en");
+    expect(sets.map((s) => s.name)).toEqual(["Aether Dawn", "Emberfall", "Tidebreak"]);
+
     const english = await demoApi.listCards("en", null, 100, "");
     expect(english.items.length).toBe(DEMO_CARDS.filter((c) => c.language === "en").length);
     expect(english.next_cursor).toBeNull();
+
+    const emberfall = await demoApi.listCards("en", null, 100, "", { setId: "emberfall" });
+    expect(emberfall.items.length).toBe(12);
+    expect(emberfall.items.every((c) => c.set_id === "emberfall")).toBe(true);
+
+    const owned = await demoApi.listCards("en", null, 100, "", { status: "have", sort: "name" });
+    expect(owned.items.length).toBeGreaterThan(0);
+    const names = owned.items.map((c) => c.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
 
     const search = await demoApi.listCards("en", null, 100, "sunspire");
     expect(search.items.map((c) => c.name)).toEqual(["Sunspire Stag"]);

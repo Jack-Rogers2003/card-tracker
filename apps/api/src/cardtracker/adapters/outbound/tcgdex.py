@@ -54,7 +54,21 @@ class TcgdexSource:
 
     def list_sets(self, language: str) -> list[SetRef]:
         resp = self._get(f"{self.BASE}/{language}/sets")
-        return [SetRef(id=s["id"], name=s["name"]) for s in resp.json()]
+        result: list[SetRef] = []
+        for s in resp.json():
+            serie = s.get("serie")
+            series_name = serie.get("name") if isinstance(serie, dict) else serie
+            result.append(
+                SetRef(
+                    id=s["id"],
+                    name=s["name"],
+                    series=series_name if isinstance(series_name, str) else None,
+                    release_date=s.get("releaseDate")
+                    if isinstance(s.get("releaseDate"), str)
+                    else None,
+                )
+            )
+        return result
 
     def list_cards(self, language: str, set_id: str) -> Iterable[Card]:
         resp = self._get(f"{self.BASE}/{language}/sets/{set_id}")

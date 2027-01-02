@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { type Card, IS_DEMO } from "../api/client";
+import { type Card, type CardSort, type CollectionFilter, IS_DEMO } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Button } from "../components/Button";
 import { SearchIcon } from "../components/Icons";
 import { CardGrid, CardGridSkeleton } from "../features/cards/CardGrid";
 import { CardModal } from "../features/cards/CardModal";
-import { useCards, useCollection } from "../features/cards/useCards";
+import { useCards, useCollection, useSets } from "../features/cards/useCards";
 import { useDebounced } from "../hooks";
 
 export const LANGUAGES: Record<string, string> = {
@@ -19,14 +19,33 @@ export const LANGUAGES: Record<string, string> = {
   pt: "Portuguese",
 };
 
+const SORT_OPTIONS: { value: CardSort; label: string }[] = [
+  { value: "number", label: "Sort: Number" },
+  { value: "name", label: "Sort: Name (A–Z)" },
+  { value: "set", label: "Sort: Set" },
+];
+
+const STATUS_OPTIONS: { value: CollectionFilter; label: string }[] = [
+  { value: "have", label: "Status: Owned" },
+  { value: "want", label: "Status: Wishlist" },
+  { value: "unowned", label: "Status: Unowned" },
+];
+
 export function BrowsePage() {
   const { isAuthenticated } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const language = searchParams.get("language") ?? "en";
   const search = searchParams.get("q") ?? "";
+  const setId = searchParams.get("set") ?? "";
+  const rawStatus = searchParams.get("status");
+  const statusFilter: CollectionFilter | "" =
+    rawStatus === "have" || rawStatus === "want" || rawStatus === "unowned" ? rawStatus : "";
+  const rawSort = searchParams.get("sort");
+  const sort: CardSort = rawSort === "name" || rawSort === "set" ? rawSort : "number";
   const [selected, setSelected] = useState<Card | null>(null);
   const query = useDebounced(search.trim());
 
+  const { data: sets = [] } = useSets(language);
   const {
     cards,
     isLoading,
@@ -36,8 +55,15 @@ export function BrowsePage() {
     hasNextPage,
     fetchNextPage,
     refetch,
-  } = useCards(language, query);
+  } = useCards(language, query, { setId, status: statusFilter, sort });
   const { statuses, counts, setStatus } = useCollection();
+
+  function updateParam(key: string, value: string, defaultValue = "") {
+    const next = new URLSearchParams(searchParams);
+    if (value && value !== defaultValue) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next, { replace: true });
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6">
@@ -81,6 +107,7 @@ export function BrowsePage() {
             const next = new URLSearchParams(searchParams);
             if (e.target.value === "en") next.delete("language");
             else next.set("language", e.target.value);
+            next.delete("set");
             setSearchParams(next, { replace: true });
           }}
           className="h-11 rounded-lg bg-white px-3 shadow-sm ring-1 ring-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
@@ -88,6 +115,46 @@ export function BrowsePage() {
           {Object.entries(LANGUAGES).map(([code, name]) => (
             <option key={code} value={code}>
               {name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Set"
+          value={setId}
+          onChange={(e) => updateParam("set", e.target.value)}
+          className="h-11 max-w-48 rounded-lg bg-white px-3 shadow-sm ring-1 ring-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+        >
+          <option value="">All sets</option>
+          {sets.map((set) => (
+            <option key={set.id} value={set.external_id}>
+              {set.name}
+            </option>
+          ))}
+        </select>
+        {isAuthenticated && (
+          <select
+            aria-label="Collection status"
+            value={statusFilter}
+            onChange={(e) => updateParam("status", e.target.value)}
+            className="h-11 rounded-lg bg-white px-3 shadow-sm ring-1 ring-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+          >
+            <option value="">All statuses</option>
+            {STATUS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        )}
+        <select
+          aria-label="Sort cards"
+          value={sort}
+          onChange={(e) => updateParam("sort", e.target.value, "number")}
+          className="h-11 rounded-lg bg-white px-3 shadow-sm ring-1 ring-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+        >
+          {SORT_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
             </option>
           ))}
         </select>

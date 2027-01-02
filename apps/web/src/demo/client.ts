@@ -1,11 +1,13 @@
 import type {
   CardPage,
+  CardQueryFilters,
+  CardSet,
   CardStatus,
   CollectionCard,
   CollectionEntry,
   CollectionProgress,
 } from "../api/client";
-import { DEMO_CARDS, DEMO_EMAIL, DEMO_INITIAL_COLLECTION } from "./seed";
+import { DEMO_CARDS, DEMO_EMAIL, DEMO_INITIAL_COLLECTION, DEMO_SETS } from "./seed";
 
 const STORAGE_KEY = "card-tracker:demo-state:v1";
 const VALID_CARD_IDS = new Set(DEMO_CARDS.map((card) => card.id));
@@ -103,24 +105,52 @@ export async function demoRefreshSession(): Promise<DemoSessionResponse> {
 }
 
 export const demoApi = {
+  listSets: async (language?: string): Promise<CardSet[]> =>
+    DEMO_SETS.filter((set) => !language || set.language === language),
+
   listCards: async (
     language: string,
     cursor: string | null,
     limit: number,
     q: string,
+    filters: CardQueryFilters = {},
   ): Promise<CardPage> => {
+    const s = currentState();
     const offset = cursor ? Math.max(0, Number.parseInt(cursor, 10) || 0) : 0;
     const needle = q.trim().toLowerCase();
     const filtered = DEMO_CARDS.filter((card) => {
       if (language && card.language !== language) return false;
+      if (filters.setId && card.set_id !== filters.setId) return false;
       if (needle && !card.name.toLowerCase().includes(needle)) return false;
+      if (filters.status) {
+        const entry = s.collection[card.id];
+        if (filters.status === "unowned" && entry !== undefined) return false;
+        if (filters.status !== "unowned" && entry !== filters.status) return false;
+      }
       return true;
     });
-    const items = filtered.slice(offset, offset + limit);
+    const sort = filters.sort ?? "number";
+    const sorted = [...filtered].sort((a, b) => {
+      if (sort === "name") return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+      if (sort === "set") {
+        return (
+          a.set_id.localeCompare(b.set_id) ||
+          a.number.localeCompare(b.number) ||
+          a.id.localeCompare(b.id)
+        );
+      }
+      return (
+        a.language.localeCompare(b.language) ||
+        a.set_id.localeCompare(b.set_id) ||
+        a.number.localeCompare(b.number) ||
+        a.id.localeCompare(b.id)
+      );
+    });
+    const items = sorted.slice(offset, offset + limit);
     const nextOffset = offset + items.length;
     return {
       items,
-      next_cursor: nextOffset < filtered.length ? String(nextOffset) : null,
+      next_cursor: nextOffset < sorted.length ? String(nextOffset) : null,
     };
   },
 
@@ -139,15 +169,20 @@ export const demoApi = {
 
   listCollectionProgress: async (): Promise<CollectionProgress[]> => {
     const s = currentState();
+    const setMeta = new Map(DEMO_SETS.map((set) => [`${set.language}:${set.external_id}`, set]));
     const groups = new Map<string, CollectionProgress>();
     for (const card of DEMO_CARDS) {
       const key = `${card.language}:${card.set_id}`;
+      const meta = setMeta.get(key);
       const existing = groups.get(key) ?? {
         language: card.language,
         set_id: card.set_id,
         total: 0,
         have: 0,
         want: 0,
+        set_name: meta?.name ?? null,
+        series: meta?.series ?? null,
+        release_date: meta?.release_date ?? null,
       };
       existing.total += 1;
       const status = s.collection[card.id];

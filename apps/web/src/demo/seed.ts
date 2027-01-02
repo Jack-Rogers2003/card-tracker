@@ -1,5 +1,48 @@
-import type { Card, CollectionEntry } from "../api/client";
+import type { Card, CardSet, CollectionEntry } from "../api/client";
 import { type DemoElement, type DemoRarity, demoCardDataUrl } from "./cardArt";
+
+export const DEMO_SETS: CardSet[] = [
+  {
+    id: "en:aether-dawn",
+    external_id: "aether-dawn",
+    language: "en",
+    name: "Aether Dawn",
+    series: "Astral Horizon",
+    release_date: "2025-03-14",
+  },
+  {
+    id: "en:emberfall",
+    external_id: "emberfall",
+    language: "en",
+    name: "Emberfall",
+    series: "Astral Horizon",
+    release_date: "2025-07-18",
+  },
+  {
+    id: "en:tidebreak",
+    external_id: "tidebreak",
+    language: "en",
+    name: "Tidebreak",
+    series: "Astral Horizon",
+    release_date: "2025-11-07",
+  },
+  {
+    id: "ja:aether-dawn",
+    external_id: "aether-dawn",
+    language: "ja",
+    name: "エーテルの夜明け",
+    series: "アストラル・ホライズン",
+    release_date: "2025-02-21",
+  },
+  {
+    id: "fr:aether-dawn",
+    external_id: "aether-dawn",
+    language: "fr",
+    name: "Aube d'Éther",
+    series: "Horizon Astral",
+    release_date: "2025-03-14",
+  },
+];
 
 interface SeedRow {
   setId: string;

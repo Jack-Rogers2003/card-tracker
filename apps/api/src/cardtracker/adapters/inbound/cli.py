@@ -11,6 +11,7 @@ from cardtracker.adapters.outbound.images import LocalImageStore, PillowThumbnai
 from cardtracker.adapters.outbound.persistence.repositories import (
     SqlCardRepository,
     SqlRefreshSessionRepository,
+    SqlSetRepository,
 )
 from cardtracker.adapters.outbound.tcgdex import TcgdexSource
 from cardtracker.application.auth import RefreshSessionService
@@ -51,6 +52,7 @@ def main() -> None:
             build_image_store(settings),
             PillowThumbnailer(),
             SqlCardRepository(session),
+            SqlSetRepository(session),
         )
         total = service.run(
             args.languages.split(","),

@@ -8,6 +8,18 @@ class CardStatus(StrEnum):
     WANT = "want"
 
 
+class CollectionFilter(StrEnum):
+    HAVE = "have"
+    WANT = "want"
+    UNOWNED = "unowned"
+
+
+class CardSort(StrEnum):
+    NUMBER = "number"
+    NAME = "name"
+    SET = "set"
+
+
 @dataclass(frozen=True, slots=True)
 class Card:
     id: str  # "<language>:<external_id>"
@@ -33,6 +45,19 @@ class SetProgress:
     total: int
     have: int
     want: int
+    set_name: str | None = None
+    series: str | None = None
+    release_date: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CardSet:
+    id: str  # "<language>:<external_id>"
+    external_id: str
+    language: str
+    name: str
+    series: str | None = None
+    release_date: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +71,8 @@ class User:
 class SetRef:
     id: str
     name: str
+    series: str | None = None
+    release_date: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

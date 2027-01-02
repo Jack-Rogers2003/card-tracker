@@ -4,8 +4,8 @@ from typing import Final
 
 from cardtracker.application.ports import CardSource, ImageStore, Thumbnailer
 from cardtracker.domain.errors import ImageDownloadError
-from cardtracker.domain.models import Card
-from cardtracker.domain.ports import CardRepository
+from cardtracker.domain.models import Card, CardSet
+from cardtracker.domain.ports import CardRepository, SetRepository
 
 log = logging.getLogger(__name__)
 THUMB_WIDTH: Final = 480
@@ -20,11 +20,13 @@ class SyncService:
         images: ImageStore,
         thumbnailer: Thumbnailer,
         cards: CardRepository,
+        sets: SetRepository | None = None,
     ) -> None:
         self._source = source
         self._images = images
         self._thumbs = thumbnailer
         self._cards = cards
+        self._sets = sets
 
     def run(
         self,
@@ -38,6 +40,20 @@ class SyncService:
         total = 0
         for language in languages:
             sets = self._source.list_sets(language)[:max_sets]
+            if not dry_run and self._sets is not None and sets:
+                self._sets.upsert_many(
+                    [
+                        CardSet(
+                            id=f"{language}:{s.id}",
+                            external_id=s.id,
+                            language=language,
+                            name=s.name,
+                            series=s.series,
+                            release_date=s.release_date,
+                        )
+                        for s in sets
+                    ]
+                )
             for set_ref in sets:
                 cards = list(self._source.list_cards(language, set_ref.id))
                 if dry_run:

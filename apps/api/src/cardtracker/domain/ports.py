@@ -1,7 +1,17 @@
 from collections.abc import Sequence
 from typing import Protocol
 
-from cardtracker.domain.models import Card, CardPage, CardStatus, CollectionItem, SetProgress, User
+from cardtracker.domain.models import (
+    Card,
+    CardPage,
+    CardSet,
+    CardSort,
+    CardStatus,
+    CollectionFilter,
+    CollectionItem,
+    SetProgress,
+    User,
+)
 
 
 class CardRepository(Protocol):
@@ -14,11 +24,20 @@ class CardRepository(Protocol):
         *,
         offset: int = 0,
         cursor: str | None = None,
+        user_id: str | None = None,
+        status_filter: CollectionFilter | None = None,
+        sort: CardSort = CardSort.NUMBER,
     ) -> CardPage: ...
 
     def get(self, card_id: str) -> Card | None: ...
 
     def upsert_many(self, cards: Sequence[Card]) -> None: ...
+
+
+class SetRepository(Protocol):
+    def list(self, language: str | None = None) -> Sequence[CardSet]: ...
+
+    def upsert_many(self, sets: Sequence[CardSet]) -> None: ...
 
 
 class CollectionRepository(Protocol):

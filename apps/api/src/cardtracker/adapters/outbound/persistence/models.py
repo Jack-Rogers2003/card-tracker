@@ -25,6 +25,17 @@ class RefreshTokenRow(Base):
     replaced_by_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class SetRow(Base):
+    __tablename__ = "sets"
+    __table_args__ = (Index("ix_sets_language_release_date", "language", "release_date"),)
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    external_id: Mapped[str] = mapped_column(String(64), index=True)
+    language: Mapped[str] = mapped_column(String(8), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    series: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    release_date: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
 class CardRow(Base):
     __tablename__ = "cards"
     __table_args__ = (Index("ix_cards_language_set_number", "language", "set_id", "number"),)

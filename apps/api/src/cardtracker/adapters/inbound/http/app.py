@@ -23,6 +23,7 @@ from cardtracker.adapters.outbound.persistence.repositories import (
     SqlCardRepository,
     SqlCollectionRepository,
     SqlRefreshSessionRepository,
+    SqlSetRepository,
     SqlUserRepository,
 )
 from cardtracker.adapters.outbound.security import Argon2Hasher, JwtTokenIssuer
@@ -36,7 +37,7 @@ from cardtracker.domain.errors import (
     InvalidCredentialsError,
     InvalidCursorError,
 )
-from cardtracker.domain.models import CardStatus
+from cardtracker.domain.models import CardSort, CardStatus, CollectionFilter
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -66,7 +67,7 @@ def get_refresh_sessions(request: Request, session: SessionDep) -> RefreshSessio
 
 
 def get_cards(session: SessionDep) -> CardService:
-    return CardService(SqlCardRepository(session))
+    return CardService(SqlCardRepository(session), SqlSetRepository(session))
 
 
 def get_collection(session: SessionDep) -> CollectionService:
@@ -81,6 +82,13 @@ def current_user_id(
     if user_id is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return user_id
+
+
+def optional_user_id(
+    request: Request,
+    creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> str | None:
+    return _tokens(request).verify(creds.credentials) if creds else None
 
 
 router = APIRouter()
@@ -210,18 +218,40 @@ def logout(
     )
 
 
+@router.get("/sets", response_model=list[schemas.CardSetOut])
+def list_sets(
+    service: Annotated[CardService, Depends(get_cards)],
+    *,
+    language: str | None = None,
+):
+    return [asdict(s) for s in service.list_sets(language)]
+
+
 @router.get("/cards", response_model=schemas.CardPageOut, dependencies=[_search_rate_limit])
 def list_cards(
     service: Annotated[CardService, Depends(get_cards)],
+    user_id: Annotated[str | None, Depends(optional_user_id)],
     *,
     language: str | None = None,
     set_id: str | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
+    status: CollectionFilter | None = None,
+    sort: CardSort = CardSort.NUMBER,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
     cursor: str | None = None,
 ):
-    page = service.list(language, set_id, q, limit, offset=offset, cursor=cursor)
+    page = service.list(
+        language,
+        set_id,
+        q,
+        limit,
+        offset=offset,
+        cursor=cursor,
+        user_id=user_id,
+        status_filter=status,
+        sort=sort,
+    )
     return {
         "items": [asdict(c) for c in page.items],
         "next_cursor": page.next_cursor,
