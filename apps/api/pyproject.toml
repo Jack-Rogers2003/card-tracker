@@ -29,6 +29,7 @@ dev = [
   "ruff>=0.8",
   "ty>=1.0.0",
   "import-linter>=2.1",
+  "httpx2",
 ]
 
 [build-system]
