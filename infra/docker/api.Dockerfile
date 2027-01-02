@@ -6,7 +6,8 @@ COPY pyproject.toml uv.lock ./
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/api/src apps/api/src
 RUN uv sync --locked --no-dev --package cardtracker-api
-RUN uv pip install --system --no-cache --upgrade "setuptools>=78.1.1" \
+RUN uv pip uninstall --system setuptools || true \
+    && rm -rf /usr/local/lib/python*/ensurepip \
     && uv sync --locked --no-dev --no-cache --package cardtracker-api
 COPY apps/api/alembic.ini apps/api/alembic.ini
 COPY apps/api/migrations apps/api/migrations
