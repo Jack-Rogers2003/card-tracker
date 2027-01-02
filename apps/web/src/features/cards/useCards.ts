@@ -9,11 +9,11 @@ const PAGE_SIZE = 200;
 export function useCards(language: string, query: string) {
   const result = useInfiniteQuery({
     queryKey: ["cards", language, query],
-    initialPageParam: 0,
+    initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => api.listCards(language, pageParam, PAGE_SIZE, query),
-    getNextPageParam: (last, all) => (last.length < PAGE_SIZE ? undefined : all.length * PAGE_SIZE),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
-  return { ...result, cards: result.data?.pages.flat() ?? [] };
+  return { ...result, cards: result.data?.pages.flatMap((page) => page.items) ?? [] };
 }
 
 export function useCollectionCards(status: CardStatus) {

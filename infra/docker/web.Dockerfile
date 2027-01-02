@@ -11,6 +11,7 @@ ENV VITE_API_URL=$VITE_API_URL VITE_IMAGE_BASE_URL=$VITE_IMAGE_BASE_URL
 RUN pnpm --filter @card-tracker/web build
 
 FROM nginx:alpine
+RUN apk upgrade --no-cache
 COPY infra/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

@@ -1,8 +1,10 @@
+import base64
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -14,8 +16,31 @@ from cardtracker.adapters.outbound.persistence.models import (
     RefreshTokenRow,
     UserRow,
 )
-from cardtracker.domain.errors import EmailAlreadyRegisteredError
-from cardtracker.domain.models import Card, CardStatus, CollectionItem, SetProgress, User
+from cardtracker.domain.errors import EmailAlreadyRegisteredError, InvalidCursorError
+from cardtracker.domain.models import Card, CardPage, CardStatus, CollectionItem, SetProgress, User
+
+
+def _encode_cursor(card: Card) -> str:
+    payload = json.dumps([card.language, card.set_id, card.number, card.id]).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_cursor(cursor: str) -> tuple[str, str, str, str]:
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+        is_valid = (
+            isinstance(data, list)
+            and len(data) == 4  # noqa: PLR2004
+            and all(isinstance(v, str) for v in data)
+        )
+        if not is_valid:
+            raise InvalidCursorError(cursor)
+        return data[0], data[1], data[2], data[3]
+    except Exception as exc:
+        if isinstance(exc, InvalidCursorError):
+            raise
+        raise InvalidCursorError(cursor) from exc
 
 
 def _to_card(row: CardRow) -> Card:
@@ -36,17 +61,37 @@ class SqlCardRepository:
         self._s = session
 
     def list(
-        self, language: str | None, set_id: str | None, query: str | None, limit: int, offset: int
-    ) -> Sequence[Card]:
-        stmt = select(CardRow).order_by(CardRow.language, CardRow.set_id, CardRow.number)
+        self,
+        language: str | None,
+        set_id: str | None,
+        query: str | None,
+        limit: int,
+        *,
+        offset: int = 0,
+        cursor: str | None = None,
+    ) -> CardPage:
+        stmt = select(CardRow).order_by(
+            CardRow.language, CardRow.set_id, CardRow.number, CardRow.id
+        )
         if language:
             stmt = stmt.where(CardRow.language == language)
         if set_id:
             stmt = stmt.where(CardRow.set_id == set_id)
         if query:
             stmt = stmt.where(CardRow.name.ilike(f"%{query}%"))
-        rows = self._s.scalars(stmt.limit(limit).offset(offset))
-        return [_to_card(r) for r in rows]
+        if cursor is not None:
+            c_lang, c_set, c_num, c_id = _decode_cursor(cursor)
+            stmt = stmt.where(
+                tuple_(CardRow.language, CardRow.set_id, CardRow.number, CardRow.id)
+                > (c_lang, c_set, c_num, c_id)
+            )
+        elif offset > 0:
+            stmt = stmt.offset(offset)
+        rows = list(self._s.scalars(stmt.limit(limit + 1)))
+        has_more = len(rows) > limit
+        items = [_to_card(r) for r in rows[:limit]]
+        next_cursor = _encode_cursor(items[-1]) if has_more and items else None
+        return CardPage(items=items, next_cursor=next_cursor)
 
     def get(self, card_id: str) -> Card | None:
         row = self._s.get(CardRow, card_id)
@@ -262,6 +307,18 @@ class SqlRefreshSessionRepository:
             .values(revoked_at=now)
         )
         self._s.commit()
+
+    def delete_expired_or_revoked(self, now: datetime, revoked_before: datetime) -> int:
+        result = self._s.execute(
+            delete(RefreshTokenRow).where(
+                or_(
+                    RefreshTokenRow.expires_at <= now,
+                    RefreshTokenRow.revoked_at <= revoked_before,
+                )
+            )
+        )
+        self._s.commit()
+        return int(getattr(result, "rowcount", 0) or 0)
 
 
 def _collection_items(session: Session, user_id: str, status: CardStatus | None):

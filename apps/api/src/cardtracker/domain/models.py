@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -45,3 +46,9 @@ class User:
 class SetRef:
     id: str
     name: str
+
+
+@dataclass(frozen=True, slots=True)
+class CardPage:
+    items: Sequence[Card]
+    next_cursor: str | None = None

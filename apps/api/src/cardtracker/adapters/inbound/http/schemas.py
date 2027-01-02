@@ -24,6 +24,11 @@ class CardOut(BaseModel):
     image_hires_url: str | None
 
 
+class CardPageOut(BaseModel):
+    items: list[CardOut]
+    next_cursor: str | None = None
+
+
 class CollectionCardOut(CardOut):
     status: CardStatus
 

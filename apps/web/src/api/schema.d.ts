@@ -229,6 +229,13 @@ export interface components {
             /** Set Id */
             set_id: string;
         };
+        /** CardPageOut */
+        CardPageOut: {
+            /** Items */
+            items: components["schemas"]["CardOut"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+        };
         /**
          * CardStatus
          * @enum {string}
@@ -439,6 +446,7 @@ export interface operations {
                 q?: string | null;
                 limit?: number;
                 offset?: number;
+                cursor?: string | null;
             };
             header?: never;
             path?: never;
@@ -452,7 +460,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CardOut"][];
+                    "application/json": components["schemas"]["CardPageOut"];
                 };
             };
             /** @description Validation Error */

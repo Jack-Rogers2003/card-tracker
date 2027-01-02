@@ -16,3 +16,7 @@ class CardNotFoundError(DomainError):
 
 class ImageDownloadError(DomainError):
     pass
+
+
+class InvalidCursorError(DomainError):
+    pass

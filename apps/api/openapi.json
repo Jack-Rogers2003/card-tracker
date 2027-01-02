@@ -58,6 +58,33 @@
         "title": "CardOut",
         "type": "object"
       },
+      "CardPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CardPageOut",
+        "type": "object"
+      },
       "CardStatus": {
         "enum": [
           "have",
@@ -484,6 +511,22 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
           }
         ],
         "responses": {
@@ -491,11 +534,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/CardOut"
-                  },
-                  "title": "Response List Cards Cards Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/CardPageOut"
                 }
               }
             },

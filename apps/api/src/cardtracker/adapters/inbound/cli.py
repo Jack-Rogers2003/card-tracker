@@ -8,8 +8,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from cardtracker.adapters.outbound.images import LocalImageStore, PillowThumbnailer, R2ImageStore
-from cardtracker.adapters.outbound.persistence.repositories import SqlCardRepository
+from cardtracker.adapters.outbound.persistence.repositories import (
+    SqlCardRepository,
+    SqlRefreshSessionRepository,
+)
 from cardtracker.adapters.outbound.tcgdex import TcgdexSource
+from cardtracker.application.auth import RefreshSessionService
 from cardtracker.application.ports import ImageStore
 from cardtracker.application.sync import SyncService
 from cardtracker.config import Settings
@@ -56,6 +60,27 @@ def main() -> None:
         )
     verb = "would sync" if args.dry_run else "synced"
     print(f"{verb} {total} cards")
+
+
+def cleanup_tokens_main() -> None:
+    parser = argparse.ArgumentParser(description="Remove expired and old revoked refresh tokens.")
+    parser.add_argument(
+        "--retention-days",
+        type=int,
+        default=7,
+        help="Days to retain revoked tokens for reuse detection (default: 7)",
+    )
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+
+    settings = Settings()
+    engine = create_engine(settings.database_url)
+    with Session(engine) as session:
+        service = RefreshSessionService(
+            SqlRefreshSessionRepository(session), settings.refresh_token_ttl_days
+        )
+        deleted = service.cleanup(retention_days=args.retention_days)
+    print(f"deleted {deleted} refresh tokens")
 
 
 if __name__ == "__main__":

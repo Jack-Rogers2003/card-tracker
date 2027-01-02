@@ -1,0 +1,27 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: refresh-token-cleanup, namespace: card-tracker }
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+          containers:
+            - name: token-cleanup
+              image: card-tracker-api:dev
+              imagePullPolicy: Never
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              command: ["cards-cleanup-tokens", "--retention-days", "7"]
+              envFrom: [{ secretRef: { name: card-tracker } }]
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { cpu: 250m, memory: 256Mi }

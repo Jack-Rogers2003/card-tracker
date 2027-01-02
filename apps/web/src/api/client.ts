@@ -7,6 +7,7 @@ export const IMAGE_BASE_URL = import.meta.env.VITE_IMAGE_BASE_URL ?? `${API_URL}
 
 export type CardStatus = components["schemas"]["CardStatus"];
 export type Card = components["schemas"]["CardOut"];
+export type CardPage = components["schemas"]["CardPageOut"];
 export type CollectionEntry = components["schemas"]["CollectionEntryOut"];
 export type CollectionCard = components["schemas"]["CollectionCardOut"];
 export type CollectionProgress = components["schemas"]["SetProgressOut"];
@@ -32,6 +33,25 @@ export class ApiError extends Error {
   }
 }
 
+async function parseErrorMessage(res: Response): Promise<string> {
+  const fallback = res.statusText || `Request failed (${res.status})`;
+  try {
+    const body = (await res.json()) as {
+      detail?: string | Array<{ msg?: string }>;
+    };
+    if (typeof body.detail === "string" && body.detail.trim()) return body.detail;
+    if (Array.isArray(body.detail)) {
+      const messages = body.detail
+        .map((item) => item?.msg)
+        .filter((msg): msg is string => typeof msg === "string" && msg.length > 0);
+      if (messages.length > 0) return messages.join("; ");
+    }
+  } catch {
+    // Non-JSON error body; fall back to status text.
+  }
+  return fallback;
+}
+
 type SessionResponse = components["schemas"]["TokenOut"];
 
 let refreshInFlight: Promise<SessionResponse> | null = null;
@@ -48,7 +68,7 @@ export function refreshSession(): Promise<SessionResponse> {
     credentials: "include",
   })
     .then(async (res) => {
-      if (!res.ok) throw new ApiError(res.status, res.statusText);
+      if (!res.ok) throw new ApiError(res.status, await parseErrorMessage(res));
       const result = (await res.json()) as SessionResponse;
       session.saveAccessToken(result.access_token);
       return result;
@@ -74,17 +94,18 @@ async function request<T>(path: string, init: RequestInit = {}, canRefresh = tru
       session.clear();
     }
   }
-  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  if (!res.ok) throw new ApiError(res.status, await parseErrorMessage(res));
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
 export const api = IS_DEMO
   ? demoApi
   : {
-      listCards: (language: string, offset: number, limit: number, q: string) =>
-        request<Card[]>(
-          `/cards?${new URLSearchParams({ language, offset: String(offset), limit: String(limit), q })}`,
-        ),
+      listCards: (language: string, cursor: string | null, limit: number, q: string) => {
+        const params = new URLSearchParams({ language, limit: String(limit), q });
+        if (cursor) params.set("cursor", cursor);
+        return request<CardPage>(`/cards?${params}`);
+      },
       listCollection: () => request<CollectionEntry[]>("/collection"),
       listCollectionCards: (status: CardStatus) =>
         request<CollectionCard[]>(`/collection/cards?status=${status}`),

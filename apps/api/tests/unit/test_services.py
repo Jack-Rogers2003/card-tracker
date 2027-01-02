@@ -10,7 +10,7 @@ from cardtracker.domain.errors import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
 )
-from cardtracker.domain.models import Card, CardStatus, SetRef, User
+from cardtracker.domain.models import Card, CardPage, CardStatus, SetRef, User
 
 
 class FakeUsers:
@@ -50,9 +50,12 @@ class FakeCards:
         set_id: str | None,
         query: str | None,
         limit: int,
-        offset: int,
-    ) -> Sequence[Card]:
-        return list(self.cards.values())[offset : offset + limit]
+        *,
+        offset: int = 0,
+        cursor: str | None = None,
+    ) -> CardPage:
+        items = list(self.cards.values())[offset : offset + limit]
+        return CardPage(items=items, next_cursor=None)
 
     def get(self, card_id: str) -> Card | None:
         return self.cards.get(card_id)

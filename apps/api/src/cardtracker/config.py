@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     refresh_cookie_secure: bool = False
     refresh_cookie_samesite: Literal["lax", "none"] = "lax"
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:8080"]
+    rate_limit_enabled: bool = True
+    auth_rate_limit_per_minute: int = 20
+    search_rate_limit_per_minute: int = 120
+    metrics_enabled: bool = True
+    error_report_webhook_url: str = ""
 
     # Image storage: R2 when r2_bucket is set, otherwise a local directory.
     local_image_dir: str = "../../data/images"
