@@ -505,3 +505,100 @@ def test_sets_endpoint_and_browse_status_sort_filters(client: TestClient) -> Non
     assert base1["series"] == "Classic"
     assert base1["release_date"] == "1999-01-09"
     assert SetRow.__tablename__ == "sets"
+
+
+def test_collection_import_export_and_account_lifecycle(client: TestClient) -> None:
+    origin = {"Origin": "http://localhost:5173"}
+    reg = client.post(
+        "/auth/register", json={"email": "acct@example.com", "password": "password123"}
+    )
+    assert reg.status_code == 201
+    token = reg.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    imported = client.post(
+        "/collection/import",
+        json={
+            "entries": [
+                {"card_id": "en:base1-4", "status": "have"},
+                {"card_id": "en:missing-1", "status": "want"},
+            ]
+        },
+        headers=headers,
+    )
+    assert imported.status_code == 200
+    assert imported.json() == {"imported": 1, "skipped": 1}
+
+    exported_json = client.get("/collection/export", params={"format": "json"}, headers=headers)
+    assert exported_json.status_code == 200
+    assert exported_json.json() == [{"card_id": "en:base1-4", "status": "have"}]
+
+    exported_csv = client.get("/collection/export", params={"format": "csv"}, headers=headers)
+    assert exported_csv.status_code == 200
+    assert "card_id,status" in exported_csv.text
+    assert "en:base1-4,have" in exported_csv.text
+
+    # Change password revokes existing refresh session and updates credentials
+    assert (
+        client.post(
+            "/auth/password",
+            json={"current_password": "wrong", "new_password": "newpassword123"},
+            headers=headers,
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/auth/password",
+            json={"current_password": "password123", "new_password": "newpassword123"},
+            headers=headers,
+        ).status_code
+        == 204
+    )
+    assert client.post("/auth/refresh", headers=origin).status_code == 401
+
+    # Password reset request + confirm
+    reset_req = client.post("/auth/password/reset-request", json={"email": "acct@example.com"})
+    assert reset_req.status_code == 202
+    reset_token = reset_req.json()["reset_token"]
+    assert reset_token
+    assert (
+        client.post(
+            "/auth/password/reset",
+            json={"token": reset_token, "new_password": "resetpassword123"},
+        ).status_code
+        == 204
+    )
+    # Reusing a consumed reset token fails
+    assert (
+        client.post(
+            "/auth/password/reset",
+            json={"token": reset_token, "new_password": "anotherpassword123"},
+        ).status_code
+        == 400
+    )
+
+    # Log in with reset password and delete account
+    login = client.post(
+        "/auth/login", json={"email": "acct@example.com", "password": "resetpassword123"}
+    )
+    assert login.status_code == 200
+    new_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert (
+        client.request(
+            "DELETE", "/auth/me", json={"password": "wrong"}, headers=new_headers
+        ).status_code
+        == 401
+    )
+    assert (
+        client.request(
+            "DELETE", "/auth/me", json={"password": "resetpassword123"}, headers=new_headers
+        ).status_code
+        == 204
+    )
+    assert (
+        client.post(
+            "/auth/login", json={"email": "acct@example.com", "password": "resetpassword123"}
+        ).status_code
+        == 401
+    )

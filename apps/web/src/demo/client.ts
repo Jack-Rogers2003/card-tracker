@@ -5,7 +5,10 @@ import type {
   CardStatus,
   CollectionCard,
   CollectionEntry,
+  CollectionImportEntry,
+  CollectionImportResult,
   CollectionProgress,
+  PasswordResetRequestResult,
 } from "../api/client";
 import { DEMO_CARDS, DEMO_EMAIL, DEMO_INITIAL_COLLECTION, DEMO_SETS } from "./seed";
 
@@ -203,6 +206,40 @@ export const demoApi = {
     return undefined;
   },
 
+  exportCollection: async (format: "json" | "csv"): Promise<string> => {
+    const s = currentState();
+    const entries = Object.entries(s.collection).sort(([a], [b]) => a.localeCompare(b));
+    if (format === "csv") {
+      return ["card_id,status", ...entries.map(([id, status]) => `${id},${status}`)].join("\n");
+    }
+    return JSON.stringify(
+      entries.map(([card_id, status]) => ({ card_id, status })),
+      null,
+      2,
+    );
+  },
+
+  importCollection: async (
+    entries: CollectionImportEntry[],
+    replace = false,
+  ): Promise<CollectionImportResult> => {
+    const s = currentState();
+    if (replace) s.collection = {};
+    let imported = 0;
+    let skipped = 0;
+    for (const entry of entries) {
+      if (!VALID_CARD_IDS.has(entry.card_id)) {
+        skipped += 1;
+        continue;
+      }
+      if (entry.status === null) delete s.collection[entry.card_id];
+      else s.collection[entry.card_id] = entry.status;
+      imported += 1;
+    }
+    saveState(s);
+    return { imported, skipped };
+  },
+
   auth: async (_mode: "login" | "register", email: string): Promise<DemoSessionResponse> => {
     const normalized = email.trim().toLowerCase() || DEMO_EMAIL;
     const s = currentState();
@@ -210,6 +247,23 @@ export const demoApi = {
     s.signedIn = true;
     saveState(s);
     return makeSession(normalized);
+  },
+
+  changePassword: async (_currentPassword: string, _newPassword: string): Promise<void> =>
+    undefined,
+
+  requestPasswordReset: async (_email: string): Promise<PasswordResetRequestResult> => ({
+    detail: "Demo mode: use the sample reset token below.",
+    reset_token: "demo-reset-token",
+  }),
+
+  confirmPasswordReset: async (_token: string, _newPassword: string): Promise<void> => undefined,
+
+  deleteAccount: async (_password: string): Promise<void> => {
+    const s = currentState();
+    s.signedIn = false;
+    s.collection = {};
+    saveState(s);
   },
 
   logout: async (): Promise<void> => {

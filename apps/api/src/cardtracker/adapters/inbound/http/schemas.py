@@ -42,6 +42,44 @@ class CollectionEntryOut(BaseModel):
     status: CardStatus
 
 
+class CollectionImportEntry(BaseModel):
+    card_id: str
+    status: CardStatus | None
+
+
+class CollectionImportIn(BaseModel):
+    entries: list[CollectionImportEntry] = Field(max_length=5000)
+    replace: bool = False
+
+
+class CollectionImportOut(BaseModel):
+    imported: int
+    skipped: int
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class PasswordResetRequestIn(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetRequestOut(BaseModel):
+    detail: str
+    reset_token: str | None = None
+
+
+class PasswordResetConfirmIn(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class AccountDeleteIn(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
 class SetProgressOut(BaseModel):
     language: str
     set_id: str

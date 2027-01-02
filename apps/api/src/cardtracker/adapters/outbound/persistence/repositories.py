@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from cardtracker.adapters.outbound.persistence.models import (
     CardRow,
     CollectionEntryRow,
+    PasswordResetTokenRow,
     RefreshTokenRow,
     SetRow,
     UserRow,
@@ -304,6 +305,40 @@ class SqlCollectionRepository:
             self._s.add(CollectionEntryRow(user_id=user_id, card_id=card_id, status=status.value))
         self._s.commit()
 
+    def import_entries(
+        self,
+        user_id: str,
+        entries: Sequence[tuple[str, CardStatus | None]],
+        *,
+        replace: bool = False,
+    ) -> tuple[int, int]:
+        if replace:
+            self._s.execute(delete(CollectionEntryRow).where(CollectionEntryRow.user_id == user_id))
+        if not entries:
+            self._s.commit()
+            return 0, 0
+        card_ids = {card_id for card_id, _ in entries}
+        known_ids = set(self._s.scalars(select(CardRow.id).where(CardRow.id.in_(card_ids))))
+        imported = 0
+        skipped = 0
+        for card_id, status in entries:
+            if card_id not in known_ids:
+                skipped += 1
+                continue
+            row = self._s.get(CollectionEntryRow, (user_id, card_id))
+            if status is None:
+                if row:
+                    self._s.delete(row)
+            elif row:
+                row.status = status.value
+            else:
+                self._s.add(
+                    CollectionEntryRow(user_id=user_id, card_id=card_id, status=status.value)
+                )
+            imported += 1
+        self._s.commit()
+        return imported, skipped
+
     def list_for_user(self, user_id: str) -> dict[str, CardStatus]:
         rows = self._s.scalars(
             select(CollectionEntryRow).where(CollectionEntryRow.user_id == user_id)
@@ -384,6 +419,21 @@ class SqlUserRepository:
             self._s.rollback()
             raise EmailAlreadyRegisteredError(user.email) from exc
 
+    def update_password(self, user_id: str, password_hash: str) -> None:
+        self._s.execute(
+            update(UserRow).where(UserRow.id == user_id).values(password_hash=password_hash)
+        )
+        self._s.commit()
+
+    def delete(self, user_id: str) -> None:
+        self._s.execute(delete(CollectionEntryRow).where(CollectionEntryRow.user_id == user_id))
+        self._s.execute(delete(RefreshTokenRow).where(RefreshTokenRow.user_id == user_id))
+        self._s.execute(
+            delete(PasswordResetTokenRow).where(PasswordResetTokenRow.user_id == user_id)
+        )
+        self._s.execute(delete(UserRow).where(UserRow.id == user_id))
+        self._s.commit()
+
 
 class SqlRefreshSessionRepository:
     def __init__(self, session: Session) -> None:
@@ -458,6 +508,17 @@ class SqlRefreshSessionRepository:
         )
         self._s.commit()
 
+    def revoke_for_user(self, user_id: str, now: datetime) -> None:
+        self._s.execute(
+            update(RefreshTokenRow)
+            .where(
+                RefreshTokenRow.user_id == user_id,
+                RefreshTokenRow.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        self._s.commit()
+
     def delete_expired_or_revoked(self, now: datetime, revoked_before: datetime) -> int:
         result = self._s.execute(
             delete(RefreshTokenRow).where(
@@ -469,6 +530,30 @@ class SqlRefreshSessionRepository:
         )
         self._s.commit()
         return int(getattr(result, "rowcount", 0) or 0)
+
+
+class SqlPasswordResetRepository:
+    def __init__(self, session: Session) -> None:
+        self._s = session
+
+    def create(self, token_hash: str, user_id: str, expires_at: datetime) -> None:
+        self._s.add(
+            PasswordResetTokenRow(token_hash=token_hash, user_id=user_id, expires_at=expires_at)
+        )
+        self._s.commit()
+
+    def consume(self, token_hash: str, now: datetime) -> str | None:
+        row = self._s.get(PasswordResetTokenRow, token_hash)
+        if row is None or row.used_at is not None:
+            return None
+        expires_at_utc = row.expires_at
+        if expires_at_utc.tzinfo is None:
+            expires_at_utc = expires_at_utc.replace(tzinfo=UTC)
+        if expires_at_utc <= now:
+            return None
+        row.used_at = now
+        self._s.commit()
+        return row.user_id
 
 
 def _collection_items(session: Session, user_id: str, status: CardStatus | None):

@@ -3,8 +3,17 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from cardtracker.application.ports import PasswordHasher, RefreshSessionStore, TokenIssuer
-from cardtracker.domain.errors import EmailAlreadyRegisteredError, InvalidCredentialsError
+from cardtracker.application.ports import (
+    PasswordHasher,
+    PasswordResetStore,
+    RefreshSessionStore,
+    TokenIssuer,
+)
+from cardtracker.domain.errors import (
+    EmailAlreadyRegisteredError,
+    InvalidCredentialsError,
+    InvalidResetTokenError,
+)
 from cardtracker.domain.models import User
 from cardtracker.domain.ports import UserRepository
 
@@ -29,6 +38,36 @@ class AuthService:
             raise InvalidCredentialsError
         return user, self._tokens.issue(user.id)
 
+    def change_password(self, user_id: str, current_password: str, new_password: str) -> None:
+        user = self._users.get_by_id(user_id)
+        if user is None or not self._hasher.verify(current_password, user.password_hash):
+            raise InvalidCredentialsError
+        self._users.update_password(user_id, self._hasher.hash(new_password))
+
+    def delete_account(self, user_id: str, password: str) -> None:
+        user = self._users.get_by_id(user_id)
+        if user is None or not self._hasher.verify(password, user.password_hash):
+            raise InvalidCredentialsError
+        self._users.delete(user_id)
+
+    def request_password_reset(
+        self, email: str, reset_store: PasswordResetStore, ttl_minutes: int = 15
+    ) -> str | None:
+        user = self._users.get_by_email(email.strip().lower())
+        if user is None:
+            return None
+        raw_token = secrets.token_urlsafe(32)
+        expires_at = datetime.now(UTC) + timedelta(minutes=ttl_minutes)
+        reset_store.create(RefreshSessionService._hash(raw_token), user.id, expires_at)
+        return raw_token
+
+    def reset_password(self, token: str, new_password: str, reset_store: PasswordResetStore) -> str:
+        user_id = reset_store.consume(RefreshSessionService._hash(token), datetime.now(UTC))
+        if user_id is None:
+            raise InvalidResetTokenError
+        self._users.update_password(user_id, self._hasher.hash(new_password))
+        return user_id
+
 
 class RefreshSessionService:
     def __init__(self, sessions: RefreshSessionStore, ttl_days: int = 30) -> None:
@@ -51,6 +90,9 @@ class RefreshSessionService:
 
     def revoke(self, token: str) -> None:
         self._sessions.revoke(self._hash(token), datetime.now(UTC))
+
+    def revoke_for_user(self, user_id: str) -> None:
+        self._sessions.revoke_for_user(user_id, datetime.now(UTC))
 
     def cleanup(self, retention_days: int = 7) -> int:
         now = datetime.now(UTC)

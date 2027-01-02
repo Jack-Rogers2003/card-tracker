@@ -12,8 +12,11 @@ export type Card = components["schemas"]["CardOut"];
 export type CardPage = components["schemas"]["CardPageOut"];
 export type CardSet = components["schemas"]["CardSetOut"];
 export type CollectionEntry = components["schemas"]["CollectionEntryOut"];
+export type CollectionImportEntry = components["schemas"]["CollectionImportEntry"];
+export type CollectionImportResult = components["schemas"]["CollectionImportOut"];
 export type CollectionCard = components["schemas"]["CollectionCardOut"];
 export type CollectionProgress = components["schemas"]["SetProgressOut"];
+export type PasswordResetRequestResult = components["schemas"]["PasswordResetRequestOut"];
 
 export interface CardQueryFilters {
   setId?: string;
@@ -139,10 +142,54 @@ export const api = IS_DEMO
           method: "PUT",
           body: JSON.stringify({ status }),
         }),
+      exportCollection: async (format: "json" | "csv"): Promise<string> => {
+        const send = async (canRefresh: boolean): Promise<Response> => {
+          const token = session.token();
+          const headers = new Headers();
+          if (token) headers.set("Authorization", `Bearer ${token}`);
+          const res = await fetch(`${API_URL}/collection/export?format=${format}`, {
+            headers,
+            credentials: "include",
+          });
+          if (res.status === 401 && canRefresh) {
+            await refreshSession();
+            return send(false);
+          }
+          return res;
+        };
+        const res = await send(true);
+        if (!res.ok) throw new ApiError(res.status, await parseErrorMessage(res));
+        return res.text();
+      },
+      importCollection: (entries: CollectionImportEntry[], replace = false) =>
+        request<CollectionImportResult>("/collection/import", {
+          method: "POST",
+          body: JSON.stringify({ entries, replace }),
+        }),
       auth: (mode: "login" | "register", email: string, password: string) =>
         request<SessionResponse>(`/auth/${mode}`, {
           method: "POST",
           body: JSON.stringify({ email, password }),
+        }),
+      changePassword: (currentPassword: string, newPassword: string) =>
+        request<void>("/auth/password", {
+          method: "POST",
+          body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+        }),
+      requestPasswordReset: (email: string) =>
+        request<PasswordResetRequestResult>("/auth/password/reset-request", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        }),
+      confirmPasswordReset: (token: string, newPassword: string) =>
+        request<void>("/auth/password/reset", {
+          method: "POST",
+          body: JSON.stringify({ token, new_password: newPassword }),
+        }),
+      deleteAccount: (password: string) =>
+        request<void>("/auth/me", {
+          method: "DELETE",
+          body: JSON.stringify({ password }),
         }),
       logout: () => request<void>("/auth/logout", { method: "POST" }),
     };

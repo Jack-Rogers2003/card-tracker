@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { CollectionPage } from "./CollectionPage";
@@ -38,9 +39,11 @@ vi.mock("../features/cards/useCards", () => ({
 describe("CollectionPage", () => {
   it("announces accessible progress for each card set", () => {
     render(
-      <MemoryRouter>
-        <CollectionPage />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <CollectionPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
 
     expect(

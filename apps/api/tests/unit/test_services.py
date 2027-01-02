@@ -28,8 +28,21 @@ class FakeUsers:
     def get_by_email(self, email: str) -> User | None:
         return self.items.get(email)
 
+    def get_by_id(self, user_id: str) -> User | None:
+        return next((u for u in self.items.values() if u.id == user_id), None)
+
     def add(self, user: User) -> None:
         self.items[user.email] = user
+
+    def update_password(self, user_id: str, password_hash: str) -> None:
+        user = self.get_by_id(user_id)
+        if user is not None:
+            self.items[user.email] = User(user.id, user.email, password_hash)
+
+    def delete(self, user_id: str) -> None:
+        user = self.get_by_id(user_id)
+        if user is not None:
+            del self.items[user.email]
 
 
 class FakeHasher:
@@ -84,6 +97,20 @@ class FakeCollection:
             self.data.pop((user_id, card_id), None)
         else:
             self.data[(user_id, card_id)] = status
+
+    def import_entries(
+        self,
+        user_id: str,
+        entries: Sequence[tuple[str, CardStatus | None]],
+        *,
+        replace: bool = False,
+    ) -> tuple[int, int]:
+        if replace:
+            for key in [k for k in self.data if k[0] == user_id]:
+                del self.data[key]
+        for card_id, status in entries:
+            self.set_status(user_id, card_id, status)
+        return len(entries), 0
 
     def list_for_user(self, user_id: str) -> dict[str, CardStatus]:
         return {c: s for (u, c), s in self.data.items() if u == user_id}

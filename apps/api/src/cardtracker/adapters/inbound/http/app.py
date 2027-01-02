@@ -1,6 +1,9 @@
+import csv
+import io
+import logging
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +25,7 @@ from cardtracker.adapters.inbound.http.rate_limit import RateLimiter, rate_limit
 from cardtracker.adapters.outbound.persistence.repositories import (
     SqlCardRepository,
     SqlCollectionRepository,
+    SqlPasswordResetRepository,
     SqlRefreshSessionRepository,
     SqlSetRepository,
     SqlUserRepository,
@@ -36,6 +40,7 @@ from cardtracker.domain.errors import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
     InvalidCursorError,
+    InvalidResetTokenError,
 )
 from cardtracker.domain.models import CardSort, CardStatus, CollectionFilter
 
@@ -64,6 +69,10 @@ def get_refresh_sessions(request: Request, session: SessionDep) -> RefreshSessio
     return RefreshSessionService(
         SqlRefreshSessionRepository(session), settings.refresh_token_ttl_days
     )
+
+
+def get_password_resets(session: SessionDep) -> SqlPasswordResetRepository:
+    return SqlPasswordResetRepository(session)
 
 
 def get_cards(session: SessionDep) -> CardService:
@@ -218,6 +227,69 @@ def logout(
     )
 
 
+@router.post("/auth/password", status_code=204, dependencies=[_auth_rate_limit])
+def change_password(
+    body: schemas.PasswordChangeIn,
+    user_id: Annotated[str, Depends(current_user_id)],
+    auth: Annotated[AuthService, Depends(get_auth)],
+    sessions: Annotated[RefreshSessionService, Depends(get_refresh_sessions)],
+) -> None:
+    auth.change_password(user_id, body.current_password, body.new_password)
+    sessions.revoke_for_user(user_id)
+
+
+@router.post(
+    "/auth/password/reset-request",
+    status_code=202,
+    response_model=schemas.PasswordResetRequestOut,
+    dependencies=[_auth_rate_limit],
+)
+def request_password_reset(
+    body: schemas.PasswordResetRequestIn,
+    request: Request,
+    auth: Annotated[AuthService, Depends(get_auth)],
+    resets: Annotated[SqlPasswordResetRepository, Depends(get_password_resets)],
+) -> schemas.PasswordResetRequestOut:
+    token = auth.request_password_reset(body.email, resets)
+    settings: Settings = request.app.state.settings
+    if token is not None:
+        logging.getLogger("cardtracker.auth").info("password_reset_requested")
+    return schemas.PasswordResetRequestOut(
+        detail="If an account exists for that email, a password reset token has been issued.",
+        reset_token=token if settings.env != "production" else None,
+    )
+
+
+@router.post("/auth/password/reset", status_code=204, dependencies=[_auth_rate_limit])
+def confirm_password_reset(
+    body: schemas.PasswordResetConfirmIn,
+    auth: Annotated[AuthService, Depends(get_auth)],
+    resets: Annotated[SqlPasswordResetRepository, Depends(get_password_resets)],
+    sessions: Annotated[RefreshSessionService, Depends(get_refresh_sessions)],
+) -> None:
+    user_id = auth.reset_password(body.token, body.new_password, resets)
+    sessions.revoke_for_user(user_id)
+
+
+@router.delete("/auth/me", status_code=204, dependencies=[_auth_rate_limit])
+def delete_account(
+    body: schemas.AccountDeleteIn,
+    request: Request,
+    response: Response,
+    user_id: Annotated[str, Depends(current_user_id)],
+    auth: Annotated[AuthService, Depends(get_auth)],
+) -> None:
+    auth.delete_account(user_id, body.password)
+    settings: Settings = request.app.state.settings
+    response.delete_cookie(
+        "refresh_token",
+        path="/auth",
+        httponly=True,
+        secure=settings.refresh_cookie_secure,
+        samesite=settings.refresh_cookie_samesite,
+    )
+
+
 @router.get("/sets", response_model=list[schemas.CardSetOut])
 def list_sets(
     service: Annotated[CardService, Depends(get_cards)],
@@ -288,6 +360,48 @@ def collection_progress(
     return [asdict(progress) for progress in service.list_progress(user_id)]
 
 
+@router.get("/collection/export")
+def export_collection(
+    user_id: Annotated[str, Depends(current_user_id)],
+    service: Annotated[CollectionService, Depends(get_collection)],
+    format: Literal["json", "csv"] = "json",
+) -> Response:
+    entries = sorted(service.list_for_user(user_id).items())
+    if format == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["card_id", "status"])
+        for card_id, status in entries:
+            writer.writerow([card_id, status.value])
+        return Response(
+            content=buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="collection.csv"'},
+        )
+    payload = [
+        schemas.CollectionEntryOut(card_id=card_id, status=status).model_dump()
+        for card_id, status in entries
+    ]
+    return JSONResponse(
+        content=payload,
+        headers={"Content-Disposition": 'attachment; filename="collection.json"'},
+    )
+
+
+@router.post("/collection/import", response_model=schemas.CollectionImportOut)
+def import_collection(
+    body: schemas.CollectionImportIn,
+    user_id: Annotated[str, Depends(current_user_id)],
+    service: Annotated[CollectionService, Depends(get_collection)],
+) -> schemas.CollectionImportOut:
+    imported, skipped = service.import_entries(
+        user_id,
+        [(e.card_id, e.status) for e in body.entries],
+        replace=body.replace,
+    )
+    return schemas.CollectionImportOut(imported=imported, skipped=skipped)
+
+
 @router.put("/collection/{card_id}", status_code=204)
 def set_status(
     card_id: str,
@@ -327,7 +441,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
         allow_credentials=True,
     )
@@ -347,6 +461,10 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.exception_handler(InvalidCursorError)
     def _bad_cursor(_: Request, __: InvalidCursorError) -> JSONResponse:
         return JSONResponse({"detail": "Invalid pagination cursor"}, status_code=400)
+
+    @app.exception_handler(InvalidResetTokenError)
+    def _bad_reset_token(_: Request, __: InvalidResetTokenError) -> JSONResponse:
+        return JSONResponse({"detail": "Invalid or expired reset token"}, status_code=400)
 
     @app.exception_handler(Exception)
     def _unhandled(request: Request, exc: Exception) -> JSONResponse:

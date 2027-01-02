@@ -25,6 +25,14 @@ class RefreshTokenRow(Base):
     replaced_by_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class PasswordResetTokenRow(Base):
+    __tablename__ = "password_reset_tokens"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class SetRow(Base):
     __tablename__ = "sets"
     __table_args__ = (Index("ix_sets_language_release_date", "language", "release_date"),)

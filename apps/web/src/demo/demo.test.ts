@@ -77,6 +77,24 @@ describe("demoApi", () => {
     expect(restored.some((e) => e.card_id === target)).toBe(false);
   });
 
+  it("exports and imports collection entries in CSV and JSON", async () => {
+    const csv = await demoApi.exportCollection("csv");
+    expect(csv).toContain("card_id,status");
+    expect(csv).toContain("en:aether-dawn-01,have");
+
+    const json = await demoApi.exportCollection("json");
+    const parsed = JSON.parse(json) as Array<{ card_id: string; status: string }>;
+    expect(parsed.some((e) => e.card_id === "en:aether-dawn-01")).toBe(true);
+
+    const res = await demoApi.importCollection([
+      { card_id: "en:tidebreak-12", status: "want" },
+      { card_id: "en:unknown-99", status: "have" },
+    ]);
+    expect(res).toEqual({ imported: 1, skipped: 1 });
+    const wanted = await demoApi.listCollectionCards("want");
+    expect(wanted.some((c) => c.id === "en:tidebreak-12")).toBe(true);
+  });
+
   it("ignores stale or invalid collection entries loaded from localStorage", async () => {
     window.localStorage.setItem(
       "card-tracker:demo-state:v1",

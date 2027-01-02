@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ChangeEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { Card, CardStatus } from "../api/client";
+import { api, type Card, type CardStatus, type CollectionImportEntry } from "../api/client";
 import { Button, buttonClass } from "../components/Button";
 import { CardGrid, CardGridSkeleton } from "../features/cards/CardGrid";
 import { CardModal } from "../features/cards/CardModal";
@@ -19,19 +20,134 @@ const EMPTY: Record<CardStatus, string> = {
   want: "Your wishlist is empty. Mark cards you are hunting for with Want.",
 };
 
+function parseImportText(text: string): CollectionImportEntry[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[")) {
+    const parsed = JSON.parse(trimmed) as unknown;
+    if (!Array.isArray(parsed)) throw new Error("Expected a JSON array of collection entries.");
+    return parsed
+      .filter(
+        (item): item is { card_id: string; status: CardStatus | null } =>
+          typeof item === "object" &&
+          item !== null &&
+          typeof (item as { card_id?: unknown }).card_id === "string" &&
+          ((item as { status?: unknown }).status === "have" ||
+            (item as { status?: unknown }).status === "want" ||
+            (item as { status?: unknown }).status === null),
+      )
+      .map((item) => ({ card_id: item.card_id, status: item.status }));
+  }
+  const lines = trimmed.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  const rows: CollectionImportEntry[] = [];
+  for (const [index, line] of lines.entries()) {
+    const [rawId, rawStatus] = line.split(",").map((part) => part.trim().replace(/^"|"$/g, ""));
+    if (index === 0 && rawId === "card_id") continue;
+    if (!rawId) continue;
+    const status = rawStatus === "have" || rawStatus === "want" ? rawStatus : null;
+    rows.push({ card_id: rawId, status });
+  }
+  return rows;
+}
+
 export function CollectionPage() {
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<CardStatus>("have");
   const [selected, setSelected] = useState<Card | null>(null);
+  const [transferNotice, setTransferNotice] = useState<string | null>(null);
+  const [isTransferring, setIsTransferring] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { statuses, counts, setStatus } = useCollection();
   const { data, isLoading, isError, isFetching, refetch: refetchCards } = useCollectionCards(tab);
   const progress = useCollectionProgress();
   const setProgress = progress.data ?? [];
   const cards = data ?? [];
 
+  async function handleExport(format: "json" | "csv") {
+    setIsTransferring(true);
+    setTransferNotice(null);
+    try {
+      const content = await api.exportCollection(format);
+      const blob = new Blob([content], {
+        type: format === "csv" ? "text/csv;charset=utf-8" : "application/json;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `collection.${format}`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setTransferNotice(err instanceof Error ? err.message : "Could not export collection.");
+    } finally {
+      setIsTransferring(false);
+    }
+  }
+
+  async function handleImport(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setIsTransferring(true);
+    setTransferNotice(null);
+    try {
+      const entries = parseImportText(await file.text());
+      if (entries.length === 0) {
+        setTransferNotice("No valid collection entries found in file.");
+        return;
+      }
+      const result = await api.importCollection(entries);
+      await queryClient.invalidateQueries({ queryKey: ["collection"] });
+      setTransferNotice(`Imported ${result.imported} entries (${result.skipped} skipped).`);
+    } catch (err) {
+      setTransferNotice(err instanceof Error ? err.message : "Could not import collection.");
+    } finally {
+      setIsTransferring(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 sm:px-6">
       <div className="pt-8 pb-6">
-        <h1 className="text-3xl font-bold tracking-tight">My collection</h1>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-3xl font-bold tracking-tight">My collection</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={isTransferring}
+              onClick={() => void handleExport("csv")}
+            >
+              Export CSV
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={isTransferring}
+              onClick={() => void handleExport("json")}
+            >
+              Export JSON
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={isTransferring}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Import CSV/JSON
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.json,text/csv,application/json"
+              aria-label="Import collection file"
+              className="sr-only"
+              onChange={(e) => void handleImport(e)}
+            />
+          </div>
+        </div>
+        {transferNotice && (
+          <output aria-live="polite" className="mt-3 block text-sm text-slate-600">
+            {transferNotice}
+          </output>
+        )}
         <div className="mt-6 inline-flex rounded-xl bg-slate-200/70 p-1" role="tablist">
           {TABS.map((t) => (
             <button
