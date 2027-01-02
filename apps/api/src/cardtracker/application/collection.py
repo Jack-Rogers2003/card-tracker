@@ -15,6 +15,15 @@ class CollectionService:
             raise CardNotFoundError(card_id)
         self._collection.set_status(user_id, card_id, status)
 
+    def import_entries(
+        self,
+        user_id: str,
+        entries: Sequence[tuple[str, CardStatus | None]],
+        *,
+        replace: bool = False,
+    ) -> tuple[int, int]:
+        return self._collection.import_entries(user_id, entries, replace=replace)
+
     def list_for_user(self, user_id: str) -> dict[str, CardStatus]:
         return self._collection.list_for_user(user_id)
 

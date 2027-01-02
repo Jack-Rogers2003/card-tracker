@@ -88,9 +88,14 @@ export function Layout() {
                 Browse
               </NavLink>
               {isAuthenticated && (
-                <NavLink to="/collection" className={navClass}>
-                  My collection
-                </NavLink>
+                <>
+                  <NavLink to="/collection" className={navClass}>
+                    My collection
+                  </NavLink>
+                  <NavLink to="/account" className={navClass}>
+                    Account
+                  </NavLink>
+                </>
               )}
             </nav>
           </div>

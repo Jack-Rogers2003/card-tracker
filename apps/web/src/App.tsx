@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { Layout } from "./components/Layout";
+import { AccountPage } from "./pages/AccountPage";
 import { BrowsePage } from "./pages/BrowsePage";
 import { CollectionPage } from "./pages/CollectionPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { WelcomePage } from "./pages/WelcomePage";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -33,8 +35,17 @@ export function App() {
             </RequireAuth>
           }
         />
+        <Route
+          path="account"
+          element={
+            <RequireAuth>
+              <AccountPage />
+            </RequireAuth>
+          }
+        />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -46,7 +46,10 @@ export function LoginPage() {
       subtitle="Log in to see your collection."
       footer={
         <>
-          New here?{" "}
+          <Link to="/reset-password" className="font-medium text-indigo-600 hover:text-indigo-500">
+            Forgot password?
+          </Link>{" "}
+          · New here?{" "}
           <Link to="/register" className="font-medium text-indigo-600 hover:text-indigo-500">
             Create an account
           </Link>

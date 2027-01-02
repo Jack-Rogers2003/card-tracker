@@ -20,3 +20,7 @@ class ImageDownloadError(DomainError):
 
 class InvalidCursorError(DomainError):
     pass
+
+
+class InvalidResetTokenError(DomainError):
+    pass

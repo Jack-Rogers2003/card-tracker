@@ -9,6 +9,7 @@ Multi-language card browsing, have/want lists, and per-set collection progress, 
 ## Highlights
 
 - **Catalog filtering & set metadata.** Syncs set names, series, and release dates into Postgres (`sets`), exposes `GET /sets`, supports filtering by language, set, search query, and collection status (`have` / `want` / `unowned`) plus sorting (`number`, `name`, `set`) in Browse, and displays human-readable set metadata in Collection progress.
+- **Collection import/export & account management.** Export and import collections as CSV or JSON (`GET /collection/export`, `POST /collection/import`), plus password change (`/auth/password`), token-based password reset (`/auth/password/reset*`), and account deletion (`DELETE /auth/me`).
 - **Hexagonal API architecture.** Strict `domain` / `application` / `adapters` separation enforced in CI by `import-linter`—domain and application layers stay framework-free (`fastapi`, `sqlalchemy`, `pydantic`, `httpx`, `boto3` forbidden).
 - **End-to-end type safety.** OpenAPI schema is exported from FastAPI (`apps/api/openapi.json`) and compiled into TypeScript types (`apps/web/src/api/schema.d.ts`); CI fails if checked-in schemas drift.
 - **Hardened auth & API security.** Argon2 password hashing, short-lived JWT access tokens, rotating `HttpOnly` refresh cookies with token-family reuse revocation, origin checks on cookie endpoints, per-IP sliding-window rate limiting on auth/search routes, and `Content-Security-Policy` + security headers across FastAPI and Nginx.
@@ -108,6 +109,7 @@ apps/web/
   src/components/                   shared UI primitives, Layout, ErrorBoundary, stories
   src/features/cards/               virtualized grid, card modal, TanStack Query hooks
   src/pages/                        Browse, Collection, Login, Register, Welcome
+  src/pages/                        Browse, Collection, Account, Login, Register, ResetPassword, Welcome
   src/demo/                         offline browser demo adapter & SVG art
   e2e/                              Playwright + axe-core E2E specs
 infra/
