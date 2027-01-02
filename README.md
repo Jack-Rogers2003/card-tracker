@@ -32,12 +32,6 @@ Browse works without an account. Try the [interactive GitHub Pages demo](https:/
 - **Quantities, variants & notes**: Track copy counts, card variants (holo, reverse holo, first edition), condition, and personal/trade notes per collection entry.
 - **Import / export & account management**: CSV/JSON collection import and export, plus password change/reset and account deletion.
 
-### Production Hardening
-
-- **API rate limiting & security**: Rate-limit auth and search endpoints, parse structured API error details on the client, add `Content-Security-Policy` headers, and add dependency/container scanning (`pip-audit`, `pnpm audit`, Trivy) in CI.
-- **Query performance & data lifecycle**: Add composite and trigram (`pg_trgm`) indexes for card search, cursor/keyset pagination, `ON DELETE CASCADE` foreign keys, and scheduled cleanup for expired/revoked refresh tokens.
-- **Observability & resilience**: Propagate `X-Request-ID` across structured logs, expose OpenTelemetry/Prometheus metrics and error reporting, and add a React `ErrorBoundary` in the web app.
-
 ### Future Extensions
 
 - **Card scanner**: Add a `Matcher` port in `application/ports.py`, a CLIP embedding adapter under `adapters/outbound`, and camera/image-upload scanning in the web app.
