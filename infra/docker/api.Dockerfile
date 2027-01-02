@@ -14,7 +14,8 @@ COPY --from=builder /app/.venv /app/.venv
 COPY apps/api/src apps/api/src
 COPY apps/api/alembic.ini apps/api/alembic.ini
 COPY apps/api/migrations apps/api/migrations
-RUN rm -rf /usr/local/lib/python*/site-packages/setuptools* \
+RUN rm -rf /usr/local/lib/python*/site-packages/pip* \
+           /usr/local/lib/python*/site-packages/setuptools* \
            /usr/local/lib/python*/site-packages/pkg_resources* \
            /usr/local/lib/python*/ensurepip* \
     && groupadd --gid 1000 app \
