@@ -1,10 +1,13 @@
 import type {
+  CardCondition,
   CardPage,
   CardQueryFilters,
   CardSet,
   CardStatus,
+  CardVariant,
   CollectionCard,
   CollectionEntry,
+  CollectionEntryDetails,
   CollectionImportEntry,
   CollectionImportResult,
   CollectionProgress,
@@ -19,25 +22,59 @@ function isCardStatus(value: unknown): value is CardStatus {
   return value === "have" || value === "want";
 }
 
+interface DemoCollectionItem {
+  status: CardStatus;
+  quantity: number;
+  variant: CardVariant;
+  condition: CardCondition;
+  notes: string | null;
+}
+
 interface DemoState {
   email: string;
   signedIn: boolean;
-  collection: Record<string, CardStatus>;
+  collection: Record<string, DemoCollectionItem>;
+}
+
+function defaultItem(status: CardStatus): DemoCollectionItem {
+  return {
+    status,
+    quantity: 1,
+    variant: "normal",
+    condition: "near_mint",
+    notes: null,
+  };
 }
 
 function defaultState(): DemoState {
   return {
     email: DEMO_EMAIL,
     signedIn: true,
-    collection: Object.fromEntries(DEMO_INITIAL_COLLECTION.map((e) => [e.card_id, e.status])),
+    collection: Object.fromEntries(
+      DEMO_INITIAL_COLLECTION.map((e) => [e.card_id, defaultItem(e.status)]),
+    ),
   };
 }
 
-function sanitizeCollection(raw: Record<string, unknown>): Record<string, CardStatus> {
-  const cleaned: Record<string, CardStatus> = {};
-  for (const [cardId, status] of Object.entries(raw)) {
-    if (VALID_CARD_IDS.has(cardId) && isCardStatus(status)) {
-      cleaned[cardId] = status;
+function sanitizeCollection(raw: Record<string, unknown>): Record<string, DemoCollectionItem> {
+  const cleaned: Record<string, DemoCollectionItem> = {};
+  for (const [cardId, value] of Object.entries(raw)) {
+    if (!VALID_CARD_IDS.has(cardId)) continue;
+    if (isCardStatus(value)) {
+      cleaned[cardId] = defaultItem(value);
+      continue;
+    }
+    if (typeof value === "object" && value !== null) {
+      const obj = value as Partial<DemoCollectionItem>;
+      if (isCardStatus(obj.status)) {
+        cleaned[cardId] = {
+          status: obj.status,
+          quantity: typeof obj.quantity === "number" && obj.quantity >= 1 ? obj.quantity : 1,
+          variant: obj.variant ?? "normal",
+          condition: obj.condition ?? "near_mint",
+          notes: typeof obj.notes === "string" ? obj.notes : null,
+        };
+      }
     }
   }
   return cleaned;
@@ -126,7 +163,7 @@ export const demoApi = {
       if (filters.setId && card.set_id !== filters.setId) return false;
       if (needle && !card.name.toLowerCase().includes(needle)) return false;
       if (filters.status) {
-        const entry = s.collection[card.id];
+        const entry = s.collection[card.id]?.status;
         if (filters.status === "unowned" && entry !== undefined) return false;
         if (filters.status !== "unowned" && entry !== filters.status) return false;
       }
@@ -159,15 +196,29 @@ export const demoApi = {
 
   listCollection: async (): Promise<CollectionEntry[]> => {
     const s = currentState();
-    return Object.entries(s.collection).map(([card_id, status]) => ({ card_id, status }));
+    return Object.entries(s.collection).map(([card_id, item]) => ({
+      card_id,
+      status: item.status,
+      quantity: item.quantity,
+      variant: item.variant,
+      condition: item.condition,
+      notes: item.notes,
+    }));
   },
 
   listCollectionCards: async (status: CardStatus): Promise<CollectionCard[]> => {
     const s = currentState();
-    return DEMO_CARDS.filter((card) => s.collection[card.id] === status).map((card) => ({
-      ...card,
-      status,
-    }));
+    return DEMO_CARDS.filter((card) => s.collection[card.id]?.status === status).map((card) => {
+      const item = s.collection[card.id];
+      return {
+        ...card,
+        status,
+        quantity: item?.quantity ?? 1,
+        variant: item?.variant ?? "normal",
+        condition: item?.condition ?? "near_mint",
+        notes: item?.notes ?? null,
+      };
+    });
   },
 
   listCollectionProgress: async (): Promise<CollectionProgress[]> => {
@@ -188,7 +239,7 @@ export const demoApi = {
         release_date: meta?.release_date ?? null,
       };
       existing.total += 1;
-      const status = s.collection[card.id];
+      const status = s.collection[card.id]?.status;
       if (status === "have") existing.have += 1;
       else if (status === "want") existing.want += 1;
       groups.set(key, existing);
@@ -198,10 +249,24 @@ export const demoApi = {
     );
   },
 
-  setStatus: async (cardId: string, status: CardStatus | null): Promise<undefined> => {
+  setStatus: async (
+    cardId: string,
+    status: CardStatus | null,
+    details?: Partial<CollectionEntryDetails>,
+  ): Promise<undefined> => {
     const s = currentState();
-    if (status === null) delete s.collection[cardId];
-    else s.collection[cardId] = status;
+    if (status === null) {
+      delete s.collection[cardId];
+    } else {
+      const existing = s.collection[cardId];
+      s.collection[cardId] = {
+        status,
+        quantity: details?.quantity ?? existing?.quantity ?? 1,
+        variant: details?.variant ?? existing?.variant ?? "normal",
+        condition: details?.condition ?? existing?.condition ?? "near_mint",
+        notes: details?.notes !== undefined ? details.notes : (existing?.notes ?? null),
+      };
+    }
     saveState(s);
     return undefined;
   },
@@ -210,10 +275,23 @@ export const demoApi = {
     const s = currentState();
     const entries = Object.entries(s.collection).sort(([a], [b]) => a.localeCompare(b));
     if (format === "csv") {
-      return ["card_id,status", ...entries.map(([id, status]) => `${id},${status}`)].join("\n");
+      return [
+        "card_id,status,quantity,variant,condition,notes",
+        ...entries.map(
+          ([id, item]) =>
+            `${id},${item.status},${item.quantity},${item.variant},${item.condition},${item.notes ?? ""}`,
+        ),
+      ].join("\n");
     }
     return JSON.stringify(
-      entries.map(([card_id, status]) => ({ card_id, status })),
+      entries.map(([card_id, item]) => ({
+        card_id,
+        status: item.status,
+        quantity: item.quantity,
+        variant: item.variant,
+        condition: item.condition,
+        notes: item.notes,
+      })),
       null,
       2,
     );
@@ -232,8 +310,17 @@ export const demoApi = {
         skipped += 1;
         continue;
       }
-      if (entry.status === null) delete s.collection[entry.card_id];
-      else s.collection[entry.card_id] = entry.status;
+      if (entry.status === null) {
+        delete s.collection[entry.card_id];
+      } else {
+        s.collection[entry.card_id] = {
+          status: entry.status,
+          quantity: entry.quantity ?? 1,
+          variant: entry.variant ?? "normal",
+          condition: entry.condition ?? "near_mint",
+          notes: entry.notes ?? null,
+        };
+      }
       imported += 1;
     }
     saveState(s);

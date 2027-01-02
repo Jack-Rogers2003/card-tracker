@@ -413,7 +413,7 @@ export const DEMO_CARDS: Card[] = [
 
 export const DEMO_EMAIL = "demo@example.com";
 
-export const DEMO_INITIAL_COLLECTION: CollectionEntry[] = [
+export const DEMO_INITIAL_COLLECTION: Array<Pick<CollectionEntry, "card_id" | "status">> = [
   { card_id: "en:aether-dawn-01", status: "have" },
   { card_id: "en:aether-dawn-02", status: "have" },
   { card_id: "en:aether-dawn-03", status: "have" },

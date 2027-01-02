@@ -12,9 +12,13 @@ from cardtracker.domain.errors import (
 )
 from cardtracker.domain.models import (
     Card,
+    CardCondition,
     CardPage,
     CardSort,
     CardStatus,
+    CardVariant,
+    CollectionEntry,
+    CollectionEntryUpdate,
     CollectionFilter,
     SetRef,
     User,
@@ -92,7 +96,17 @@ class FakeCollection:
     def __init__(self) -> None:
         self.data: dict[tuple[str, str], CardStatus] = {}
 
-    def set_status(self, user_id: str, card_id: str, status: CardStatus | None) -> None:
+    def set_status(
+        self,
+        user_id: str,
+        card_id: str,
+        status: CardStatus | None,
+        *,
+        quantity: int = 1,
+        variant: CardVariant = CardVariant.NORMAL,
+        condition: CardCondition = CardCondition.NEAR_MINT,
+        notes: str | None = None,
+    ) -> None:
         if status is None:
             self.data.pop((user_id, card_id), None)
         else:
@@ -101,19 +115,24 @@ class FakeCollection:
     def import_entries(
         self,
         user_id: str,
-        entries: Sequence[tuple[str, CardStatus | None]],
+        entries: Sequence[CollectionEntryUpdate],
         *,
         replace: bool = False,
     ) -> tuple[int, int]:
         if replace:
             for key in [k for k in self.data if k[0] == user_id]:
                 del self.data[key]
-        for card_id, status in entries:
-            self.set_status(user_id, card_id, status)
+        for entry in entries:
+            self.set_status(user_id, entry.card_id, entry.status)
         return len(entries), 0
 
     def list_for_user(self, user_id: str) -> dict[str, CardStatus]:
         return {c: s for (u, c), s in self.data.items() if u == user_id}
+
+    def list_entries_for_user(self, user_id: str) -> Sequence[CollectionEntry]:
+        return [
+            CollectionEntry(card_id=c, status=s) for (u, c), s in self.data.items() if u == user_id
+        ]
 
     def list_items(self, user_id, status):
         return []

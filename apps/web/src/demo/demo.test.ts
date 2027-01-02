@@ -87,12 +87,25 @@ describe("demoApi", () => {
     expect(parsed.some((e) => e.card_id === "en:aether-dawn-01")).toBe(true);
 
     const res = await demoApi.importCollection([
-      { card_id: "en:tidebreak-12", status: "want" },
+      {
+        card_id: "en:tidebreak-12",
+        status: "want",
+        quantity: 2,
+        variant: "holo",
+        condition: "mint",
+        notes: "Trade binder",
+      },
       { card_id: "en:unknown-99", status: "have" },
     ]);
     expect(res).toEqual({ imported: 1, skipped: 1 });
     const wanted = await demoApi.listCollectionCards("want");
-    expect(wanted.some((c) => c.id === "en:tidebreak-12")).toBe(true);
+    const imported = wanted.find((c) => c.id === "en:tidebreak-12");
+    expect(imported).toMatchObject({
+      quantity: 2,
+      variant: "holo",
+      condition: "mint",
+      notes: "Trade binder",
+    });
   });
 
   it("ignores stale or invalid collection entries loaded from localStorage", async () => {
@@ -112,7 +125,14 @@ describe("demoApi", () => {
     vi.resetModules();
     const fresh = await import("./client");
     expect(await fresh.demoApi.listCollection()).toEqual([
-      { card_id: "en:aether-dawn-01", status: "have" },
+      {
+        card_id: "en:aether-dawn-01",
+        status: "have",
+        quantity: 1,
+        variant: "normal",
+        condition: "near_mint",
+        notes: null,
+      },
     ]);
   });
 });

@@ -21,10 +21,14 @@ from cardtracker.adapters.outbound.persistence.models import (
 from cardtracker.domain.errors import EmailAlreadyRegisteredError, InvalidCursorError
 from cardtracker.domain.models import (
     Card,
+    CardCondition,
     CardPage,
     CardSet,
     CardSort,
     CardStatus,
+    CardVariant,
+    CollectionEntry,
+    CollectionEntryUpdate,
     CollectionFilter,
     CollectionItem,
     SetProgress,
@@ -294,21 +298,46 @@ class SqlCollectionRepository:
     def __init__(self, session: Session) -> None:
         self._s = session
 
-    def set_status(self, user_id: str, card_id: str, status: CardStatus | None) -> None:
+    def set_status(
+        self,
+        user_id: str,
+        card_id: str,
+        status: CardStatus | None,
+        *,
+        quantity: int = 1,
+        variant: CardVariant = CardVariant.NORMAL,
+        condition: CardCondition = CardCondition.NEAR_MINT,
+        notes: str | None = None,
+    ) -> None:
         row = self._s.get(CollectionEntryRow, (user_id, card_id))
+        clean_notes = notes.strip() if notes else None
         if status is None:
             if row:
                 self._s.delete(row)
         elif row:
             row.status = status.value
+            row.quantity = quantity
+            row.variant = variant.value
+            row.condition = condition.value
+            row.notes = clean_notes
         else:
-            self._s.add(CollectionEntryRow(user_id=user_id, card_id=card_id, status=status.value))
+            self._s.add(
+                CollectionEntryRow(
+                    user_id=user_id,
+                    card_id=card_id,
+                    status=status.value,
+                    quantity=quantity,
+                    variant=variant.value,
+                    condition=condition.value,
+                    notes=clean_notes,
+                )
+            )
         self._s.commit()
 
     def import_entries(
         self,
         user_id: str,
-        entries: Sequence[tuple[str, CardStatus | None]],
+        entries: Sequence[CollectionEntryUpdate],
         *,
         replace: bool = False,
     ) -> tuple[int, int]:
@@ -317,23 +346,36 @@ class SqlCollectionRepository:
         if not entries:
             self._s.commit()
             return 0, 0
-        card_ids = {card_id for card_id, _ in entries}
+        card_ids = {entry.card_id for entry in entries}
         known_ids = set(self._s.scalars(select(CardRow.id).where(CardRow.id.in_(card_ids))))
         imported = 0
         skipped = 0
-        for card_id, status in entries:
-            if card_id not in known_ids:
+        for entry in entries:
+            if entry.card_id not in known_ids:
                 skipped += 1
                 continue
-            row = self._s.get(CollectionEntryRow, (user_id, card_id))
-            if status is None:
+            row = self._s.get(CollectionEntryRow, (user_id, entry.card_id))
+            clean_notes = entry.notes.strip() if entry.notes else None
+            if entry.status is None:
                 if row:
                     self._s.delete(row)
             elif row:
-                row.status = status.value
+                row.status = entry.status.value
+                row.quantity = entry.quantity
+                row.variant = entry.variant.value
+                row.condition = entry.condition.value
+                row.notes = clean_notes
             else:
                 self._s.add(
-                    CollectionEntryRow(user_id=user_id, card_id=card_id, status=status.value)
+                    CollectionEntryRow(
+                        user_id=user_id,
+                        card_id=entry.card_id,
+                        status=entry.status.value,
+                        quantity=entry.quantity,
+                        variant=entry.variant.value,
+                        condition=entry.condition.value,
+                        notes=clean_notes,
+                    )
                 )
             imported += 1
         self._s.commit()
@@ -344,6 +386,24 @@ class SqlCollectionRepository:
             select(CollectionEntryRow).where(CollectionEntryRow.user_id == user_id)
         )
         return {r.card_id: CardStatus(r.status) for r in rows}
+
+    def list_entries_for_user(self, user_id: str) -> Sequence[CollectionEntry]:
+        rows = self._s.scalars(
+            select(CollectionEntryRow)
+            .where(CollectionEntryRow.user_id == user_id)
+            .order_by(CollectionEntryRow.card_id)
+        )
+        return [
+            CollectionEntry(
+                card_id=r.card_id,
+                status=CardStatus(r.status),
+                quantity=r.quantity,
+                variant=CardVariant(r.variant),
+                condition=CardCondition(r.condition),
+                notes=r.notes,
+            )
+            for r in rows
+        ]
 
     def list_items(self, user_id: str, status: CardStatus | None) -> Sequence[CollectionItem]:
         return _collection_items(self._s, user_id, status)
@@ -558,11 +618,21 @@ class SqlPasswordResetRepository:
 
 def _collection_items(session: Session, user_id: str, status: CardStatus | None):
     stmt = (
-        select(CardRow, CollectionEntryRow.status)
+        select(CardRow, CollectionEntryRow)
         .join(CollectionEntryRow, CollectionEntryRow.card_id == CardRow.id)
         .where(CollectionEntryRow.user_id == user_id)
         .order_by(CardRow.language, CardRow.set_id, CardRow.number)
     )
     if status:
         stmt = stmt.where(CollectionEntryRow.status == status.value)
-    return [CollectionItem(_to_card(c), CardStatus(s)) for c, s in session.execute(stmt)]
+    return [
+        CollectionItem(
+            _to_card(c),
+            CardStatus(e.status),
+            quantity=e.quantity,
+            variant=CardVariant(e.variant),
+            condition=CardCondition(e.condition),
+            notes=e.notes,
+        )
+        for c, e in session.execute(stmt)
+    ]

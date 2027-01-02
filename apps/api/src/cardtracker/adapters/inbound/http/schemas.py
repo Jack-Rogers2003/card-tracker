@@ -1,6 +1,6 @@
 from pydantic import BaseModel, EmailStr, Field
 
-from cardtracker.domain.models import CardStatus
+from cardtracker.domain.models import CardCondition, CardStatus, CardVariant
 
 
 class Credentials(BaseModel):
@@ -31,20 +31,36 @@ class CardPageOut(BaseModel):
 
 class CollectionCardOut(CardOut):
     status: CardStatus
+    quantity: int = 1
+    variant: CardVariant = CardVariant.NORMAL
+    condition: CardCondition = CardCondition.NEAR_MINT
+    notes: str | None = None
 
 
 class StatusIn(BaseModel):
     status: CardStatus | None
+    quantity: int = Field(default=1, ge=1, le=999)
+    variant: CardVariant = CardVariant.NORMAL
+    condition: CardCondition = CardCondition.NEAR_MINT
+    notes: str | None = Field(default=None, max_length=500)
 
 
 class CollectionEntryOut(BaseModel):
     card_id: str
     status: CardStatus
+    quantity: int = 1
+    variant: CardVariant = CardVariant.NORMAL
+    condition: CardCondition = CardCondition.NEAR_MINT
+    notes: str | None = None
 
 
 class CollectionImportEntry(BaseModel):
     card_id: str
     status: CardStatus | None
+    quantity: int = Field(default=1, ge=1, le=999)
+    variant: CardVariant = CardVariant.NORMAL
+    condition: CardCondition = CardCondition.NEAR_MINT
+    notes: str | None = Field(default=None, max_length=500)
 
 
 class CollectionImportIn(BaseModel):

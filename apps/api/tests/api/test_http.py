@@ -91,14 +91,33 @@ def test_collection_flow(client: TestClient) -> None:
     ).json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
     assert (
-        client.put("/collection/en:base1-4", json={"status": "have"}, headers=headers).status_code
+        client.put(
+            "/collection/en:base1-4",
+            json={
+                "status": "have",
+                "quantity": 3,
+                "variant": "holo",
+                "condition": "mint",
+                "notes": "Binder page 2",
+            },
+            headers=headers,
+        ).status_code
         == 204
     )
     assert client.get("/collection", headers=headers).json() == [
-        {"card_id": "en:base1-4", "status": "have"}
+        {
+            "card_id": "en:base1-4",
+            "status": "have",
+            "quantity": 3,
+            "variant": "holo",
+            "condition": "mint",
+            "notes": "Binder page 2",
+        }
     ]
     cards = client.get("/collection/cards", params={"status": "have"}, headers=headers).json()
-    assert [(c["name"], c["status"]) for c in cards] == [("Sunspire Stag", "have")]
+    assert [(c["name"], c["status"], c["quantity"], c["variant"]) for c in cards] == [
+        ("Sunspire Stag", "have", 3, "holo")
+    ]
     assert client.get("/collection/cards", params={"status": "want"}, headers=headers).json() == []
     assert client.get("/collection/progress", headers=headers).json() == [
         {
@@ -535,12 +554,21 @@ def test_collection_import_export_and_account_lifecycle(client: TestClient) -> N
 
     exported_json = client.get("/collection/export", params={"format": "json"}, headers=headers)
     assert exported_json.status_code == 200
-    assert exported_json.json() == [{"card_id": "en:base1-4", "status": "have"}]
+    assert exported_json.json() == [
+        {
+            "card_id": "en:base1-4",
+            "status": "have",
+            "quantity": 1,
+            "variant": "normal",
+            "condition": "near_mint",
+            "notes": None,
+        }
+    ]
 
     exported_csv = client.get("/collection/export", params={"format": "csv"}, headers=headers)
     assert exported_csv.status_code == 200
-    assert "card_id,status" in exported_csv.text
-    assert "en:base1-4,have" in exported_csv.text
+    assert "card_id,status,quantity,variant,condition,notes" in exported_csv.text
+    assert "en:base1-4,have,1,normal,near_mint," in exported_csv.text
 
     # Change password revokes existing refresh session and updates credentials
     assert (

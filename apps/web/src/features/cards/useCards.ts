@@ -7,6 +7,7 @@ import {
   type CardQueryFilters,
   type CardStatus,
   type CollectionEntry,
+  type CollectionEntryDetails,
 } from "../../api/client";
 import { useAuth } from "../../auth/AuthContext";
 
@@ -73,15 +74,34 @@ export function useCollection() {
   }, [entries.error, logout]);
 
   const mutation = useMutation({
-    mutationFn: ({ cardId, status }: { cardId: string; status: CardStatus | null }) =>
-      api.setStatus(cardId, status),
-    onMutate: async ({ cardId, status }) => {
+    mutationFn: ({
+      cardId,
+      status,
+      details,
+    }: {
+      cardId: string;
+      status: CardStatus | null;
+      details?: Partial<CollectionEntryDetails>;
+    }) => api.setStatus(cardId, status, details),
+    onMutate: async ({ cardId, status, details }) => {
       const key = ["collection", "entries"];
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<CollectionEntry[]>(key);
       queryClient.setQueryData<CollectionEntry[]>(key, (old = []) => {
+        const existing = old.find((e) => e.card_id === cardId);
         const rest = old.filter((e) => e.card_id !== cardId);
-        return status ? [...rest, { card_id: cardId, status }] : rest;
+        if (!status) return rest;
+        return [
+          ...rest,
+          {
+            card_id: cardId,
+            status,
+            quantity: details?.quantity ?? existing?.quantity ?? 1,
+            variant: details?.variant ?? existing?.variant ?? "normal",
+            condition: details?.condition ?? existing?.condition ?? "near_mint",
+            notes: details?.notes !== undefined ? details.notes : (existing?.notes ?? null),
+          },
+        ];
       });
       return { previous };
     },
@@ -91,6 +111,10 @@ export function useCollection() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["collection"] }),
   });
 
+  const entriesById = useMemo<Record<string, CollectionEntry>>(
+    () => Object.fromEntries((entries.data ?? []).map((e) => [e.card_id, e])),
+    [entries.data],
+  );
   const statuses = useMemo<Record<string, CardStatus>>(
     () => Object.fromEntries((entries.data ?? []).map((e) => [e.card_id, e.status])),
     [entries.data],
@@ -105,13 +129,17 @@ export function useCollection() {
     return { have, want };
   }, [statuses]);
 
-  const setStatus = (cardId: string, status: CardStatus | null) => {
+  const setStatus = (
+    cardId: string,
+    status: CardStatus | null,
+    details?: Partial<CollectionEntryDetails>,
+  ) => {
     if (!isAuthenticated) {
       void navigate("/login", { state: { from: location.pathname } });
       return;
     }
-    mutation.mutate({ cardId, status });
+    mutation.mutate({ cardId, status, details });
   };
 
-  return { statuses, counts, setStatus };
+  return { entriesById, statuses, counts, setStatus };
 }

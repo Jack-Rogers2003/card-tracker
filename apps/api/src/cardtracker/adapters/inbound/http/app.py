@@ -42,7 +42,12 @@ from cardtracker.domain.errors import (
     InvalidCursorError,
     InvalidResetTokenError,
 )
-from cardtracker.domain.models import CardSort, CardStatus, CollectionFilter
+from cardtracker.domain.models import (
+    CardSort,
+    CardStatus,
+    CollectionEntryUpdate,
+    CollectionFilter,
+)
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -335,10 +340,7 @@ def list_collection(
     user_id: Annotated[str, Depends(current_user_id)],
     service: Annotated[CollectionService, Depends(get_collection)],
 ):
-    return [
-        schemas.CollectionEntryOut(card_id=k, status=v)
-        for k, v in service.list_for_user(user_id).items()
-    ]
+    return [asdict(entry) for entry in service.list_entries_for_user(user_id)]
 
 
 @router.get("/collection/cards", response_model=list[schemas.CollectionCardOut])
@@ -348,7 +350,15 @@ def list_collection_cards(
     status: CardStatus | None = None,
 ):
     return [
-        {**asdict(item.card), "status": item.status} for item in service.list_items(user_id, status)
+        {
+            **asdict(item.card),
+            "status": item.status,
+            "quantity": item.quantity,
+            "variant": item.variant,
+            "condition": item.condition,
+            "notes": item.notes,
+        }
+        for item in service.list_items(user_id, status)
     ]
 
 
@@ -366,22 +376,28 @@ def export_collection(
     service: Annotated[CollectionService, Depends(get_collection)],
     format: Literal["json", "csv"] = "json",
 ) -> Response:
-    entries = sorted(service.list_for_user(user_id).items())
+    entries = list(service.list_entries_for_user(user_id))
     if format == "csv":
         buf = io.StringIO()
         writer = csv.writer(buf)
-        writer.writerow(["card_id", "status"])
-        for card_id, status in entries:
-            writer.writerow([card_id, status.value])
+        writer.writerow(["card_id", "status", "quantity", "variant", "condition", "notes"])
+        for entry in entries:
+            writer.writerow(
+                [
+                    entry.card_id,
+                    entry.status.value,
+                    entry.quantity,
+                    entry.variant.value,
+                    entry.condition.value,
+                    entry.notes or "",
+                ]
+            )
         return Response(
             content=buf.getvalue(),
             media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": 'attachment; filename="collection.csv"'},
         )
-    payload = [
-        schemas.CollectionEntryOut(card_id=card_id, status=status).model_dump()
-        for card_id, status in entries
-    ]
+    payload = [schemas.CollectionEntryOut(**asdict(entry)).model_dump() for entry in entries]
     return JSONResponse(
         content=payload,
         headers={"Content-Disposition": 'attachment; filename="collection.json"'},
@@ -396,7 +412,17 @@ def import_collection(
 ) -> schemas.CollectionImportOut:
     imported, skipped = service.import_entries(
         user_id,
-        [(e.card_id, e.status) for e in body.entries],
+        [
+            CollectionEntryUpdate(
+                card_id=e.card_id,
+                status=e.status,
+                quantity=e.quantity,
+                variant=e.variant,
+                condition=e.condition,
+                notes=e.notes,
+            )
+            for e in body.entries
+        ],
         replace=body.replace,
     )
     return schemas.CollectionImportOut(imported=imported, skipped=skipped)
@@ -409,7 +435,15 @@ def set_status(
     user_id: Annotated[str, Depends(current_user_id)],
     service: Annotated[CollectionService, Depends(get_collection)],
 ) -> None:
-    service.set_status(user_id, card_id, body.status)
+    service.set_status(
+        user_id,
+        card_id,
+        body.status,
+        quantity=body.quantity,
+        variant=body.variant,
+        condition=body.condition,
+        notes=body.notes,
+    )
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:

@@ -336,6 +336,11 @@ export interface components {
             /** Password */
             password: string;
         };
+        /**
+         * CardCondition
+         * @enum {string}
+         */
+        CardCondition: "mint" | "near_mint" | "lightly_played" | "moderately_played" | "heavily_played" | "damaged";
         /** CardOut */
         CardOut: {
             /** Id */
@@ -385,8 +390,15 @@ export interface components {
          * @enum {string}
          */
         CardStatus: "have" | "want";
+        /**
+         * CardVariant
+         * @enum {string}
+         */
+        CardVariant: "normal" | "holo" | "reverse_holo" | "first_edition";
         /** CollectionCardOut */
         CollectionCardOut: {
+            /** @default near_mint */
+            condition: components["schemas"]["CardCondition"];
             /** Id */
             id: string;
             /** Image Hires Url */
@@ -397,17 +409,37 @@ export interface components {
             language: string;
             /** Name */
             name: string;
+            /** Notes */
+            notes?: string | null;
             /** Number */
             number: string;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
             /** Set Id */
             set_id: string;
             status: components["schemas"]["CardStatus"];
+            /** @default normal */
+            variant: components["schemas"]["CardVariant"];
         };
         /** CollectionEntryOut */
         CollectionEntryOut: {
             /** Card Id */
             card_id: string;
+            /** @default near_mint */
+            condition: components["schemas"]["CardCondition"];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
             status: components["schemas"]["CardStatus"];
+            /** @default normal */
+            variant: components["schemas"]["CardVariant"];
         };
         /**
          * CollectionFilter
@@ -418,7 +450,18 @@ export interface components {
         CollectionImportEntry: {
             /** Card Id */
             card_id: string;
+            /** @default near_mint */
+            condition: components["schemas"]["CardCondition"];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
             status: components["schemas"]["CardStatus"] | null;
+            /** @default normal */
+            variant: components["schemas"]["CardVariant"];
         };
         /** CollectionImportIn */
         CollectionImportIn: {
@@ -502,7 +545,18 @@ export interface components {
         };
         /** StatusIn */
         StatusIn: {
+            /** @default near_mint */
+            condition: components["schemas"]["CardCondition"];
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Quantity
+             * @default 1
+             */
+            quantity: number;
             status: components["schemas"]["CardStatus"] | null;
+            /** @default normal */
+            variant: components["schemas"]["CardVariant"];
         };
         /** TokenOut */
         TokenOut: {
