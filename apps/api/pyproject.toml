@@ -20,6 +20,7 @@ dependencies = [
 
 [project.scripts]
 cards-sync = "cardtracker.adapters.inbound.cli:main"
+cards-cleanup-tokens = "cardtracker.adapters.inbound.cli:cleanup_tokens_main"
 
 [dependency-groups]
 dev = [

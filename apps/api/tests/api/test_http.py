@@ -71,13 +71,14 @@ def test_health(client: TestClient) -> None:
 
 
 def test_cards_listing(client: TestClient) -> None:
-    cards = client.get("/cards", params={"language": "en"}).json()
-    assert [c["name"] for c in cards] == ["Sunspire Stag"]
+    page = client.get("/cards", params={"language": "en"}).json()
+    assert [c["name"] for c in page["items"]] == ["Sunspire Stag"]
+    assert page["next_cursor"] is None
 
 
 def test_card_search(client: TestClient) -> None:
-    assert len(client.get("/cards", params={"q": "sunsp"}).json()) == 1
-    assert client.get("/cards", params={"q": "tide"}).json() == []
+    assert len(client.get("/cards", params={"q": "sunsp"}).json()["items"]) == 1
+    assert client.get("/cards", params={"q": "tide"}).json()["items"] == []
 
 
 def test_collection_flow(client: TestClient) -> None:
@@ -303,3 +304,119 @@ def test_request_id_header_and_json_logging(client: TestClient, caplog) -> None:
     assert formatted["path"] == "/health/live"
     assert formatted["status_code"] == 200
     assert isinstance(formatted["duration_ms"], (int, float))
+
+
+def test_cursor_pagination_and_invalid_cursor(client: TestClient) -> None:
+    engine = client.app.state.session_factory.kw["bind"]
+    with engine.begin() as conn:
+        conn.execute(
+            insert(CardRow),
+            [
+                {
+                    "id": "en:base1-5",
+                    "external_id": "base1-5",
+                    "language": "en",
+                    "set_id": "base1",
+                    "name": "Ember Fox",
+                    "number": "5",
+                },
+                {
+                    "id": "en:base1-6",
+                    "external_id": "base1-6",
+                    "language": "en",
+                    "set_id": "base1",
+                    "name": "Gale Owl",
+                    "number": "6",
+                },
+            ],
+        )
+
+    first = client.get("/cards", params={"language": "en", "limit": 2}).json()
+    assert len(first["items"]) == 2
+    assert first["next_cursor"] is not None
+
+    second = client.get(
+        "/cards", params={"language": "en", "limit": 2, "cursor": first["next_cursor"]}
+    ).json()
+    assert len(second["items"]) == 1
+    assert second["next_cursor"] is None
+
+    assert client.get("/cards", params={"cursor": "not-valid-base64"}).status_code == 400
+
+
+def test_security_headers_metrics_and_rate_limiting(tmp_path) -> None:
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    settings = Settings(
+        jwt_secret="test-secret-key-that-is-at-least-32-bytes-long",
+        local_image_dir=str(tmp_path / "img"),
+        auth_rate_limit_per_minute=2,
+        search_rate_limit_per_minute=2,
+    )
+    try:
+        with TestClient(create_app(settings, engine)) as limited_client:
+            live = limited_client.get("/health/live")
+            assert live.status_code == 200
+            assert "default-src 'none'" in live.headers["content-security-policy"]
+            assert live.headers["x-content-type-options"] == "nosniff"
+            assert live.headers["x-frame-options"] == "DENY"
+
+            assert limited_client.get("/cards").status_code == 200
+            assert limited_client.get("/cards").status_code == 200
+            blocked = limited_client.get("/cards")
+            assert blocked.status_code == 429
+            assert "retry-after" in blocked.headers
+
+            metrics = limited_client.get("/metrics")
+            assert metrics.status_code == 200
+            assert "http_requests_total" in metrics.text
+            assert 'path="/cards"' in metrics.text
+    finally:
+        engine.dispose()
+
+
+def test_refresh_token_cleanup_removes_expired_and_old_revoked() -> None:
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            SqlUserRepository(session).add(
+                User(id="u1", email="clean@example.com", password_hash="h")
+            )
+            repo = SqlRefreshSessionRepository(session)
+            svc = RefreshSessionService(repo)
+            now = datetime.now(UTC)
+            session.add_all(
+                [
+                    RefreshTokenRow(
+                        token_hash="expired-tok",
+                        family_id="f1",
+                        user_id="u1",
+                        expires_at=now - timedelta(minutes=5),
+                    ),
+                    RefreshTokenRow(
+                        token_hash="old-revoked-tok",
+                        family_id="f2",
+                        user_id="u1",
+                        expires_at=now + timedelta(days=5),
+                        revoked_at=now - timedelta(days=10),
+                    ),
+                    RefreshTokenRow(
+                        token_hash="active-tok",
+                        family_id="f3",
+                        user_id="u1",
+                        expires_at=now + timedelta(days=5),
+                    ),
+                ]
+            )
+            session.commit()
+
+            deleted = svc.cleanup(retention_days=7)
+            assert deleted == 2
+            assert session.get(RefreshTokenRow, "active-tok") is not None
+    finally:
+        engine.dispose()

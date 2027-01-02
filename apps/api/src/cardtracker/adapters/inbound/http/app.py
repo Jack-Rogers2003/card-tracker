@@ -13,9 +13,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from cardtracker.adapters.inbound.http import schemas
 from cardtracker.adapters.inbound.http.observability import (
+    MetricsRegistry,
     configure_logging,
     install_request_logging,
+    report_unhandled_error,
 )
+from cardtracker.adapters.inbound.http.rate_limit import RateLimiter, rate_limit
 from cardtracker.adapters.outbound.persistence.repositories import (
     SqlCardRepository,
     SqlCollectionRepository,
@@ -31,6 +34,7 @@ from cardtracker.domain.errors import (
     CardNotFoundError,
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
+    InvalidCursorError,
 )
 from cardtracker.domain.models import CardStatus
 
@@ -97,6 +101,18 @@ def liveness() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@router.get("/metrics", include_in_schema=False)
+def metrics_endpoint(request: Request) -> Response:
+    settings: Settings = request.app.state.settings
+    if not settings.metrics_enabled:
+        raise HTTPException(status_code=404, detail="Metrics disabled")
+    registry: MetricsRegistry = request.app.state.metrics
+    return Response(
+        content=registry.render_prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+
+
 def _check_database(session: Session) -> dict[str, str]:
     try:
         session.execute(select(1))
@@ -118,7 +134,11 @@ def _set_refresh_cookie(response: Response, request: Request, token: str) -> Non
     )
 
 
-@router.post("/auth/register", status_code=201)
+_auth_rate_limit = Depends(rate_limit("auth", "auth_rate_limit_per_minute"))
+_search_rate_limit = Depends(rate_limit("search", "search_rate_limit_per_minute"))
+
+
+@router.post("/auth/register", status_code=201, dependencies=[_auth_rate_limit])
 def register(
     body: schemas.Credentials,
     request: Request,
@@ -131,7 +151,7 @@ def register(
     return schemas.TokenOut(access_token=access_token, email=user.email)
 
 
-@router.post("/auth/login")
+@router.post("/auth/login", dependencies=[_auth_rate_limit])
 def login(
     body: schemas.Credentials,
     request: Request,
@@ -150,7 +170,7 @@ def _check_browser_origin(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Origin not allowed")
 
 
-@router.post("/auth/refresh", response_model=schemas.TokenOut)
+@router.post("/auth/refresh", response_model=schemas.TokenOut, dependencies=[_auth_rate_limit])
 def refresh(
     request: Request,
     response: Response,
@@ -190,7 +210,7 @@ def logout(
     )
 
 
-@router.get("/cards", response_model=list[schemas.CardOut])
+@router.get("/cards", response_model=schemas.CardPageOut, dependencies=[_search_rate_limit])
 def list_cards(
     service: Annotated[CardService, Depends(get_cards)],
     *,
@@ -199,8 +219,13 @@ def list_cards(
     q: Annotated[str | None, Query(max_length=100)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
+    cursor: str | None = None,
 ):
-    return [asdict(c) for c in service.list(language, set_id, q, limit, offset)]
+    page = service.list(language, set_id, q, limit, offset=offset, cursor=cursor)
+    return {
+        "items": [asdict(c) for c in page.items],
+        "next_cursor": page.next_cursor,
+    }
 
 
 @router.get("/collection", response_model=list[schemas.CollectionEntryOut])
@@ -248,9 +273,27 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     settings = settings or Settings()
     engine = engine or create_engine(settings.database_url, pool_pre_ping=True)
     app = FastAPI(title="Card Tracker API")
-    install_request_logging(app)
+    metrics = MetricsRegistry()
     app.state.settings = settings
     app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
+    app.state.rate_limiter = RateLimiter()
+    app.state.metrics = metrics
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next) -> Response:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        response.headers.setdefault(
+            "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
+        )
+        return response
+
+    install_request_logging(app, metrics)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -270,6 +313,21 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     @app.exception_handler(CardNotFoundError)
     def _missing(_: Request, __: CardNotFoundError) -> JSONResponse:
         return JSONResponse({"detail": "Card not found"}, status_code=404)
+
+    @app.exception_handler(InvalidCursorError)
+    def _bad_cursor(_: Request, __: InvalidCursorError) -> JSONResponse:
+        return JSONResponse({"detail": "Invalid pagination cursor"}, status_code=400)
+
+    @app.exception_handler(Exception)
+    def _unhandled(request: Request, exc: Exception) -> JSONResponse:
+        report_unhandled_error(
+            settings.error_report_webhook_url,
+            request_id=getattr(request.state, "request_id", None),
+            method=request.method,
+            path=request.url.path,
+            exc=exc,
+        )
+        return JSONResponse({"detail": "Internal server error"}, status_code=500)
 
     app.include_router(router)
 

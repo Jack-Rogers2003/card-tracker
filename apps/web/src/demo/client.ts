@@ -1,5 +1,5 @@
 import type {
-  Card,
+  CardPage,
   CardStatus,
   CollectionCard,
   CollectionEntry,
@@ -105,16 +105,23 @@ export async function demoRefreshSession(): Promise<DemoSessionResponse> {
 export const demoApi = {
   listCards: async (
     language: string,
-    offset: number,
+    cursor: string | null,
     limit: number,
     q: string,
-  ): Promise<Card[]> => {
+  ): Promise<CardPage> => {
+    const offset = cursor ? Math.max(0, Number.parseInt(cursor, 10) || 0) : 0;
     const needle = q.trim().toLowerCase();
-    return DEMO_CARDS.filter((card) => {
+    const filtered = DEMO_CARDS.filter((card) => {
       if (language && card.language !== language) return false;
       if (needle && !card.name.toLowerCase().includes(needle)) return false;
       return true;
-    }).slice(offset, offset + limit);
+    });
+    const items = filtered.slice(offset, offset + limit);
+    const nextOffset = offset + items.length;
+    return {
+      items,
+      next_cursor: nextOffset < filtered.length ? String(nextOffset) : null,
+    };
   },
 
   listCollection: async (): Promise<CollectionEntry[]> => {

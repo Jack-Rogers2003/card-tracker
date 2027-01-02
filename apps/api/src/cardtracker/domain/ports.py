@@ -1,13 +1,20 @@
 from collections.abc import Sequence
 from typing import Protocol
 
-from cardtracker.domain.models import Card, CardStatus, CollectionItem, SetProgress, User
+from cardtracker.domain.models import Card, CardPage, CardStatus, CollectionItem, SetProgress, User
 
 
 class CardRepository(Protocol):
     def list(
-        self, language: str | None, set_id: str | None, query: str | None, limit: int, offset: int
-    ) -> Sequence[Card]: ...
+        self,
+        language: str | None,
+        set_id: str | None,
+        query: str | None,
+        limit: int,
+        *,
+        offset: int = 0,
+        cursor: str | None = None,
+    ) -> CardPage: ...
 
     def get(self, card_id: str) -> Card | None: ...
 

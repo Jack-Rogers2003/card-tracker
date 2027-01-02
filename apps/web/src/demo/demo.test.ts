@@ -37,15 +37,16 @@ describe("demoApi", () => {
   });
 
   it("filters cards by language and search query", async () => {
-    const english = await demoApi.listCards("en", 0, 100, "");
-    expect(english.length).toBe(DEMO_CARDS.filter((c) => c.language === "en").length);
+    const english = await demoApi.listCards("en", null, 100, "");
+    expect(english.items.length).toBe(DEMO_CARDS.filter((c) => c.language === "en").length);
+    expect(english.next_cursor).toBeNull();
 
-    const search = await demoApi.listCards("en", 0, 100, "sunspire");
-    expect(search.map((c) => c.name)).toEqual(["Sunspire Stag"]);
+    const search = await demoApi.listCards("en", null, 100, "sunspire");
+    expect(search.items.map((c) => c.name)).toEqual(["Sunspire Stag"]);
 
-    const japanese = await demoApi.listCards("ja", 0, 100, "");
-    expect(japanese.length).toBeGreaterThan(0);
-    expect(japanese.every((c) => c.language === "ja")).toBe(true);
+    const japanese = await demoApi.listCards("ja", null, 100, "");
+    expect(japanese.items.length).toBeGreaterThan(0);
+    expect(japanese.items.every((c) => c.language === "ja")).toBe(true);
   });
 
   it("updates collection status, computes progress, and resets cleanly", async () => {

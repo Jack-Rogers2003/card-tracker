@@ -52,6 +52,11 @@ class RefreshSessionService:
     def revoke(self, token: str) -> None:
         self._sessions.revoke(self._hash(token), datetime.now(UTC))
 
+    def cleanup(self, retention_days: int = 7) -> int:
+        now = datetime.now(UTC)
+        revoked_before = now - timedelta(days=retention_days)
+        return self._sessions.delete_expired_or_revoked(now, revoked_before)
+
     @staticmethod
     def _hash(token: str) -> str:
         return hashlib.sha256(token.encode()).hexdigest()
