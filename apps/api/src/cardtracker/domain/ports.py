@@ -3,10 +3,14 @@ from typing import Protocol
 
 from cardtracker.domain.models import (
     Card,
+    CardCondition,
     CardPage,
     CardSet,
     CardSort,
     CardStatus,
+    CardVariant,
+    CollectionEntry,
+    CollectionEntryUpdate,
     CollectionFilter,
     CollectionItem,
     SetProgress,
@@ -41,17 +45,29 @@ class SetRepository(Protocol):
 
 
 class CollectionRepository(Protocol):
-    def set_status(self, user_id: str, card_id: str, status: CardStatus | None) -> None: ...
+    def set_status(
+        self,
+        user_id: str,
+        card_id: str,
+        status: CardStatus | None,
+        *,
+        quantity: int = 1,
+        variant: CardVariant = CardVariant.NORMAL,
+        condition: CardCondition = CardCondition.NEAR_MINT,
+        notes: str | None = None,
+    ) -> None: ...
 
     def import_entries(
         self,
         user_id: str,
-        entries: Sequence[tuple[str, CardStatus | None]],
+        entries: Sequence[CollectionEntryUpdate],
         *,
         replace: bool = False,
     ) -> tuple[int, int]: ...
 
     def list_for_user(self, user_id: str) -> dict[str, CardStatus]: ...
+
+    def list_entries_for_user(self, user_id: str) -> Sequence[CollectionEntry]: ...
 
     def list_items(self, user_id: str, status: CardStatus | None) -> Sequence[CollectionItem]: ...
 

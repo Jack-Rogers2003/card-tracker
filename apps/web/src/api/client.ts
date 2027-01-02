@@ -6,17 +6,32 @@ export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 export const IMAGE_BASE_URL = import.meta.env.VITE_IMAGE_BASE_URL ?? `${API_URL}/images`;
 
 export type CardStatus = components["schemas"]["CardStatus"];
+export type CardVariant = components["schemas"]["CardVariant"];
+export type CardCondition = components["schemas"]["CardCondition"];
 export type CollectionFilter = components["schemas"]["CollectionFilter"];
 export type CardSort = components["schemas"]["CardSort"];
 export type Card = components["schemas"]["CardOut"];
 export type CardPage = components["schemas"]["CardPageOut"];
 export type CardSet = components["schemas"]["CardSetOut"];
 export type CollectionEntry = components["schemas"]["CollectionEntryOut"];
-export type CollectionImportEntry = components["schemas"]["CollectionImportEntry"];
+export type CollectionImportEntry = Omit<
+  components["schemas"]["CollectionImportEntry"],
+  "quantity" | "variant" | "condition"
+> &
+  Partial<
+    Pick<components["schemas"]["CollectionImportEntry"], "quantity" | "variant" | "condition">
+  >;
 export type CollectionImportResult = components["schemas"]["CollectionImportOut"];
 export type CollectionCard = components["schemas"]["CollectionCardOut"];
 export type CollectionProgress = components["schemas"]["SetProgressOut"];
 export type PasswordResetRequestResult = components["schemas"]["PasswordResetRequestOut"];
+
+export interface CollectionEntryDetails {
+  quantity: number;
+  variant: CardVariant;
+  condition: CardCondition;
+  notes: string | null;
+}
 
 export interface CardQueryFilters {
   setId?: string;
@@ -137,10 +152,20 @@ export const api = IS_DEMO
       listCollectionCards: (status: CardStatus) =>
         request<CollectionCard[]>(`/collection/cards?status=${status}`),
       listCollectionProgress: () => request<CollectionProgress[]>("/collection/progress"),
-      setStatus: (cardId: string, status: CardStatus | null) =>
+      setStatus: (
+        cardId: string,
+        status: CardStatus | null,
+        details?: Partial<CollectionEntryDetails>,
+      ) =>
         request<undefined>(`/collection/${encodeURIComponent(cardId)}`, {
           method: "PUT",
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({
+            status,
+            quantity: details?.quantity ?? 1,
+            variant: details?.variant ?? "normal",
+            condition: details?.condition ?? "near_mint",
+            notes: details?.notes ?? null,
+          }),
         }),
       exportCollection: async (format: "json" | "csv"): Promise<string> => {
         const send = async (canRefresh: boolean): Promise<Response> => {

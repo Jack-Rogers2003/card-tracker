@@ -56,7 +56,7 @@ export function BrowsePage() {
     fetchNextPage,
     refetch,
   } = useCards(language, query, { setId, status: statusFilter, sort });
-  const { statuses, counts, setStatus } = useCollection();
+  const { entriesById, statuses, counts, setStatus } = useCollection();
 
   function updateParam(key: string, value: string, defaultValue = "") {
     const next = new URLSearchParams(searchParams);
@@ -217,7 +217,8 @@ export function BrowsePage() {
         <CardModal
           card={selected}
           status={statuses[selected.id]}
-          onStatusChange={(s) => setStatus(selected.id, s)}
+          entry={entriesById[selected.id]}
+          onStatusChange={(s, details) => setStatus(selected.id, s, details)}
           onClose={() => setSelected(null)}
         />
       )}

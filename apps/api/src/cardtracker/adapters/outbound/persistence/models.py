@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -66,3 +66,9 @@ class CollectionEntryRow(Base):
         ForeignKey("cards.id", ondelete="CASCADE"), primary_key=True
     )
     status: Mapped[str] = mapped_column(String(8))
+    quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    variant: Mapped[str] = mapped_column(String(24), default="normal", server_default="normal")
+    condition: Mapped[str] = mapped_column(
+        String(24), default="near_mint", server_default="near_mint"
+    )
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)

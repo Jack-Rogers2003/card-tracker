@@ -1,23 +1,82 @@
-import { useEffect, useRef } from "react";
-import { type Card, type CardStatus, IMAGE_BASE_URL } from "../../api/client";
+import { useEffect, useRef, useState } from "react";
+import {
+  type Card,
+  type CardCondition,
+  type CardStatus,
+  type CardVariant,
+  type CollectionEntry,
+  type CollectionEntryDetails,
+  IMAGE_BASE_URL,
+} from "../../api/client";
+import { Button } from "../../components/Button";
 import { CheckIcon, CloseIcon, StarIcon } from "../../components/Icons";
 
 interface Props {
   card: Card;
   status?: CardStatus;
-  onStatusChange: (status: CardStatus | null) => void;
+  entry?: Pick<CollectionEntry, "quantity" | "variant" | "condition" | "notes">;
+  onStatusChange: (status: CardStatus | null, details?: Partial<CollectionEntryDetails>) => void;
   onClose: () => void;
 }
 
-export function CardModal({ card, status, onStatusChange, onClose }: Props) {
+const VARIANTS: { value: CardVariant; label: string }[] = [
+  { value: "normal", label: "Normal" },
+  { value: "holo", label: "Holo" },
+  { value: "reverse_holo", label: "Reverse holo" },
+  { value: "first_edition", label: "First edition" },
+];
+
+const CONDITIONS: { value: CardCondition; label: string }[] = [
+  { value: "mint", label: "Mint" },
+  { value: "near_mint", label: "Near mint" },
+  { value: "lightly_played", label: "Lightly played" },
+  { value: "moderately_played", label: "Moderately played" },
+  { value: "heavily_played", label: "Heavily played" },
+  { value: "damaged", label: "Damaged" },
+];
+
+export function CardModal({ card, status, entry, onStatusChange, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [quantity, setQuantity] = useState(entry?.quantity ?? 1);
+  const [variant, setVariant] = useState<CardVariant>(entry?.variant ?? "normal");
+  const [condition, setCondition] = useState<CardCondition>(entry?.condition ?? "near_mint");
+  const [notes, setNotes] = useState(entry?.notes ?? "");
+
   useEffect(() => {
     ref.current?.showModal();
   }, []);
 
+  useEffect(() => {
+    setQuantity(entry?.quantity ?? 1);
+    setVariant(entry?.variant ?? "normal");
+    setCondition(entry?.condition ?? "near_mint");
+    setNotes(entry?.notes ?? "");
+  }, [entry?.quantity, entry?.variant, entry?.condition, entry?.notes]);
+
   const src =
     card.image_hires_url ?? (card.image_path ? `${IMAGE_BASE_URL}/${card.image_path}` : null);
-  const toggle = (option: CardStatus) => () => onStatusChange(status === option ? null : option);
+
+  const currentDetails = (): CollectionEntryDetails => ({
+    quantity: Math.max(1, Math.min(999, quantity || 1)),
+    variant,
+    condition,
+    notes: notes.trim() ? notes.trim() : null,
+  });
+
+  const toggle = (option: CardStatus) => () => {
+    if (status === option) {
+      onStatusChange(null);
+      return;
+    }
+    const details = currentDetails();
+    const hasCustomDetails =
+      details.quantity !== 1 ||
+      details.variant !== "normal" ||
+      details.condition !== "near_mint" ||
+      details.notes !== null;
+    if (hasCustomDetails) onStatusChange(option, details);
+    else onStatusChange(option);
+  };
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: backdrop click is a convenience; Esc closes a modal dialog natively
@@ -56,7 +115,70 @@ export function CardModal({ card, status, onStatusChange, onClose }: Props) {
               <CloseIcon />
             </button>
           </div>
-          <div className="mt-auto grid grid-cols-2 gap-3 pt-8">
+
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="block text-xs font-medium text-slate-600">
+              Quantity
+              <input
+                type="number"
+                min={1}
+                max={999}
+                value={quantity}
+                onChange={(e) => setQuantity(Math.max(1, Number.parseInt(e.target.value, 10) || 1))}
+                className="mt-1 h-10 w-full rounded-lg bg-white px-3 text-sm text-slate-900 ring-1 ring-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </label>
+            <label className="block text-xs font-medium text-slate-600">
+              Variant
+              <select
+                value={variant}
+                onChange={(e) => setVariant(e.target.value as CardVariant)}
+                className="mt-1 h-10 w-full rounded-lg bg-white px-2.5 text-sm text-slate-900 ring-1 ring-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              >
+                {VARIANTS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-slate-600">
+              Condition
+              <select
+                value={condition}
+                onChange={(e) => setCondition(e.target.value as CardCondition)}
+                className="mt-1 h-10 w-full rounded-lg bg-white px-2.5 text-sm text-slate-900 ring-1 ring-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              >
+                {CONDITIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label className="mt-3 block text-xs font-medium text-slate-600">
+            Notes
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Binder location, trade notes, grading…"
+              className="mt-1 w-full rounded-lg bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+          </label>
+
+          {status && (
+            <div className="mt-3 flex justify-end">
+              <Button variant="secondary" onClick={() => onStatusChange(status, currentDetails())}>
+                Save details
+              </Button>
+            </div>
+          )}
+
+          <div className="mt-auto grid grid-cols-2 gap-3 pt-6">
             <button
               type="button"
               aria-pressed={status === "have"}

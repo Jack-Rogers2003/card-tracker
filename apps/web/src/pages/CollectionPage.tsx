@@ -1,7 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, type Card, type CardStatus, type CollectionImportEntry } from "../api/client";
+import {
+  api,
+  type Card,
+  type CardCondition,
+  type CardStatus,
+  type CardVariant,
+  type CollectionImportEntry,
+} from "../api/client";
 import { Button, buttonClass } from "../components/Button";
 import { CardGrid, CardGridSkeleton } from "../features/cards/CardGrid";
 import { CardModal } from "../features/cards/CardModal";
@@ -28,7 +35,7 @@ function parseImportText(text: string): CollectionImportEntry[] {
     if (!Array.isArray(parsed)) throw new Error("Expected a JSON array of collection entries.");
     return parsed
       .filter(
-        (item): item is { card_id: string; status: CardStatus | null } =>
+        (item): item is CollectionImportEntry =>
           typeof item === "object" &&
           item !== null &&
           typeof (item as { card_id?: unknown }).card_id === "string" &&
@@ -36,16 +43,33 @@ function parseImportText(text: string): CollectionImportEntry[] {
             (item as { status?: unknown }).status === "want" ||
             (item as { status?: unknown }).status === null),
       )
-      .map((item) => ({ card_id: item.card_id, status: item.status }));
+      .map((item) => ({
+        card_id: item.card_id,
+        status: item.status,
+        quantity: typeof item.quantity === "number" ? item.quantity : 1,
+        variant: item.variant ?? "normal",
+        condition: item.condition ?? "near_mint",
+        notes: typeof item.notes === "string" ? item.notes : null,
+      }));
   }
   const lines = trimmed.split(/\r?\n/).filter((line) => line.trim().length > 0);
   const rows: CollectionImportEntry[] = [];
   for (const [index, line] of lines.entries()) {
-    const [rawId, rawStatus] = line.split(",").map((part) => part.trim().replace(/^"|"$/g, ""));
+    const [rawId, rawStatus, rawQty, rawVariant, rawCond, rawNotes] = line
+      .split(",")
+      .map((part) => part.trim().replace(/^"|"$/g, ""));
     if (index === 0 && rawId === "card_id") continue;
     if (!rawId) continue;
     const status = rawStatus === "have" || rawStatus === "want" ? rawStatus : null;
-    rows.push({ card_id: rawId, status });
+    const parsedQty = rawQty ? Number.parseInt(rawQty, 10) : 1;
+    rows.push({
+      card_id: rawId,
+      status,
+      quantity: Number.isFinite(parsedQty) && parsedQty >= 1 ? parsedQty : 1,
+      variant: (rawVariant as CardVariant) || "normal",
+      condition: (rawCond as CardCondition) || "near_mint",
+      notes: rawNotes || null,
+    });
   }
   return rows;
 }
@@ -57,7 +81,7 @@ export function CollectionPage() {
   const [transferNotice, setTransferNotice] = useState<string | null>(null);
   const [isTransferring, setIsTransferring] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { statuses, counts, setStatus } = useCollection();
+  const { entriesById, statuses, counts, setStatus } = useCollection();
   const { data, isLoading, isError, isFetching, refetch: refetchCards } = useCollectionCards(tab);
   const progress = useCollectionProgress();
   const setProgress = progress.data ?? [];
@@ -267,7 +291,8 @@ export function CollectionPage() {
         <CardModal
           card={selected}
           status={statuses[selected.id]}
-          onStatusChange={(s) => setStatus(selected.id, s)}
+          entry={entriesById[selected.id]}
+          onStatusChange={(s, details) => setStatus(selected.id, s, details)}
           onClose={() => setSelected(null)}
         />
       )}

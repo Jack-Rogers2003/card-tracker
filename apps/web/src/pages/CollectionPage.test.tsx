@@ -5,6 +5,7 @@ import { CollectionPage } from "./CollectionPage";
 
 vi.mock("../features/cards/useCards", () => ({
   useCollection: () => ({
+    entriesById: {},
     statuses: {},
     counts: { have: 25, want: 4 },
     setStatus: vi.fn(),

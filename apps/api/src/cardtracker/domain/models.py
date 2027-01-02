@@ -8,6 +8,22 @@ class CardStatus(StrEnum):
     WANT = "want"
 
 
+class CardVariant(StrEnum):
+    NORMAL = "normal"
+    HOLO = "holo"
+    REVERSE_HOLO = "reverse_holo"
+    FIRST_EDITION = "first_edition"
+
+
+class CardCondition(StrEnum):
+    MINT = "mint"
+    NEAR_MINT = "near_mint"
+    LIGHTLY_PLAYED = "lightly_played"
+    MODERATELY_PLAYED = "moderately_played"
+    HEAVILY_PLAYED = "heavily_played"
+    DAMAGED = "damaged"
+
+
 class CollectionFilter(StrEnum):
     HAVE = "have"
     WANT = "want"
@@ -33,9 +49,33 @@ class Card:
 
 
 @dataclass(frozen=True, slots=True)
+class CollectionEntry:
+    card_id: str
+    status: CardStatus
+    quantity: int = 1
+    variant: CardVariant = CardVariant.NORMAL
+    condition: CardCondition = CardCondition.NEAR_MINT
+    notes: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CollectionEntryUpdate:
+    card_id: str
+    status: CardStatus | None
+    quantity: int = 1
+    variant: CardVariant = CardVariant.NORMAL
+    condition: CardCondition = CardCondition.NEAR_MINT
+    notes: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class CollectionItem:
     card: Card
     status: CardStatus
+    quantity: int = 1
+    variant: CardVariant = CardVariant.NORMAL
+    condition: CardCondition = CardCondition.NEAR_MINT
+    notes: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
